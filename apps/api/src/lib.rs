@@ -1,4 +1,5 @@
 mod auth;
+pub use auth::tasks::grading::worker;
 pub mod database;
 use axum::{routing::get, Json, Router};
 

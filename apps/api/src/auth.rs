@@ -1,5 +1,5 @@
 mod settings;
-mod tasks;
+pub(crate) mod tasks;
 use argon2::{Argon2, PasswordHash, PasswordVerifier};
 use axum::{
     extract::{DefaultBodyLimit, Query, Request},
@@ -220,6 +220,8 @@ struct Filters {
     student: String,
     q: String,
     status: String,
+    min: Option<i32>,
+    max: Option<i32>,
     days: i32,
     page: u32,
 }
@@ -228,6 +230,8 @@ async fn me(headers: HeaderMap, Query(filters): Query<Filters>) -> Result<Json<V
     let t = token(&headers).ok_or(INVALID)?;
     let cfg = config()?;
     if filters.q.chars().count() > 100
+        || filters.min.is_some_and(|n| !(0..=100).contains(&n))
+        || filters.max.is_some_and(|n| !(0..=100).contains(&n))
         || filters.student.len() > 36
         || filters.status.len() > 32
         || filters.view.len() > 16
@@ -244,6 +248,8 @@ async fn me(headers: HeaderMap, Query(filters): Query<Filters>) -> Result<Json<V
         .bind(filters.days)
         .bind(i64::from(filters.page.max(1)))
         .bind(filters.student)
+        .bind(filters.min)
+        .bind(filters.max)
         .persistent(false)
         .fetch_optional(&cfg.db)
         .await?

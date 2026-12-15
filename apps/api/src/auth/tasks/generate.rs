@@ -10,7 +10,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const BAD_OUTPUT: Failure = Failure(StatusCode::BAD_GATEWAY);
 const BAD_FILE: Failure = Failure(StatusCode::UNSUPPORTED_MEDIA_TYPE);
-fn setting(name: &str) -> Result<String> {
+pub(super) fn setting(name: &str) -> Result<String> {
     std::env::var(name)
         .ok()
         .filter(|s| !s.trim().is_empty())
@@ -175,10 +175,29 @@ pub(super) async fn generate(input: &Exercise) -> Result<(Vec<Question>, Value)>
     if let Some(file) = &input.file {
         parts.push(json!({"inlineData":{"mimeType":file.mime,"data":file.data}}));
     }
+    let text = complete(&client, &model, include_str!("prompt.txt"), parts, schema()).await?;
+    let questions = validate(
+        serde_json::from_str(&text).map_err(|_| BAD_OUTPUT)?,
+        input.count,
+    )?;
+    let urls = match &input.file {
+        Some(file) => file.store(&client, "hani-studi/materials").await?,
+        None => json!([]),
+    };
+    Ok((questions, urls))
+}
+
+pub(super) async fn complete(
+    client: &Client,
+    model: &str,
+    prompt: &str,
+    parts: Vec<Value>,
+    schema: Value,
+) -> Result<String> {
     let body = json!({
-    "systemInstruction":{"parts":[{"text":include_str!("prompt.txt")}]},
+    "systemInstruction":{"parts":[{"text":prompt}]},
     "contents":[{"role":"user","parts":parts}],
-    "generationConfig":{"responseMimeType":"application/json","responseJsonSchema":schema(),"maxOutputTokens":20000}
+    "generationConfig":{"responseMimeType":"application/json","responseJsonSchema":schema,"maxOutputTokens":20000}
     });
     let start = std::time::Instant::now();
     let mut retry = true;
@@ -203,7 +222,7 @@ pub(super) async fn generate(input: &Exercise) -> Result<(Vec<Question>, Value)>
         break response;
     };
     if !response.status().is_success() {
-        eprintln!("Gemini generation: {}", response.status());
+        eprintln!("Gemini: {}", response.status());
         return Err(match response.status() {
             StatusCode::TOO_MANY_REQUESTS => Failure(StatusCode::TOO_MANY_REQUESTS),
             _ => DOWN,
@@ -219,13 +238,5 @@ pub(super) async fn generate(input: &Exercise) -> Result<(Vec<Question>, Value)>
         .filter(|p| p["thought"] != true)
         .filter_map(|p| p["text"].as_str())
         .collect();
-    let questions = validate(
-        serde_json::from_str(&text).map_err(|_| BAD_OUTPUT)?,
-        input.count,
-    )?;
-    let urls = match &input.file {
-        Some(file) => file.store(&client, "hani-studi/materials").await?,
-        None => json!([]),
-    };
-    Ok((questions, urls))
+    Ok(text)
 }

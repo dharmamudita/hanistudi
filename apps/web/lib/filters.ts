@@ -52,6 +52,12 @@ export function filters(view: string, raw: Search, admin: boolean) {
     Object.hasOwn(periods, raw.days)
   )
     result.set("days", raw.days);
+  if(view==="history"||view==="tasks"){
+    for(const key of ["min","max"]){
+      const n=raw[key]
+      if(typeof n==="string"&&/^\d{1,3}$/.test(n)&&Number(n)<=100)result.set(key,n)
+    }
+  }
   if (typeof raw.page === "string" && /^[1-9]\d{0,8}$/.test(raw.page))
     result.set("page", raw.page);
   return result;

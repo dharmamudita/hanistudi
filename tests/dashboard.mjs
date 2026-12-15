@@ -12,7 +12,7 @@ const binary = (name) =>
   "./target/debug/" + name + (process.platform === "win32" ? ".exe" : "");
 test(
   "Account settings, ownership, analytics and pagination on an isolated database",
-  { timeout: 210000 },
+  { timeout: 420000 },
   async () => {
     const db = await PGlite.create();
     const server = new PGLiteSocketServer({
@@ -36,6 +36,8 @@ test(
         ...process.env,
         SESSION_SECRET: randomBytes(32).toString("hex"),
         HANI_API_PORT: "0",
+        HANI_GRADING_WORKER: process.env.HANI_TEST_QUEUE === "1" ? "on" : "off",
+        ...(process.env.HANI_TEST_GEMINI === "1" ? {} : { GEMINI_API_KEY: "" }),
         DATABASE_URL:
           "postgres://postgres@" + address + "/postgres?sslmode=disable",
         NEXT_PUBLIC_APP_URL: "http://localhost:3000",
@@ -66,6 +68,13 @@ test(
  FROM profiles p CROSS JOIN generate_series(1,33) i WHERE p.npm='0001';
  INSERT INTO tasks(user_id,course_name,topic,study_description,difficulty,question_count)
  SELECT id,'Lain','Test','Test','EASY',5 FROM profiles WHERE npm='5001'`);
+      if (process.env.HANI_TEST_QUEUE === "1") {
+        assert.notEqual(process.env.HANI_TEST_GEMINI, "1");
+        await seedExercise(db);
+        await db.exec(
+          "update tasks set started_at=now()-interval '124 minutes',deadline_at=now()-interval '4 minutes' where course_name='Uji latihan'",
+        );
+      }
       api = spawn(binary("local"), [], {
         env,
         windowsHide: true,
@@ -76,6 +85,23 @@ test(
         .split(" ")
         .pop();
       assert.match(host, /^127\.0\.0\.1:\d+$/);
+      if (process.env.HANI_TEST_QUEUE === "1") {
+        for (let n = 0; n < 50; n++) {
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+          const row = (
+            await db.query(
+              "select status from tasks where course_name='Uji latihan'",
+            )
+          ).rows[0];
+          if (row.status === "GRADING_FAILED") {
+            console.log(
+              "Expired task processed without browser, no provider key configured",
+            );
+            return;
+          }
+        }
+        assert.fail("Worker timeout");
+      }
       const origin = "http://" + host + "/api/v1/";
       const send = (path, cookie = "", data) =>
         fetch(origin + path, {
@@ -166,7 +192,7 @@ test(
       assert.equal((await me(admin)).role, "ADMIN");
       const { testBrowser } = await import("./dashboard-browser.mjs");
       await seedExercise(db);
-      await testBrowser(host, next, secret);
+      await testBrowser(host, next, secret, db);
     } finally {
       api?.kill();
       await server.stop();

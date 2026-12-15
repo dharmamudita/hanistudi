@@ -10,7 +10,7 @@ export async function exercises(db, origin, user, admin) {
         "X-Hani-Request": "1",
       },
       body: data ? JSON.stringify(data) : undefined,
-      signal: AbortSignal.timeout(130000),
+      signal: AbortSignal.timeout(170000),
     });
   const course = "Akuntansi Syariah";
   const data = {
@@ -52,6 +52,9 @@ export async function exercises(db, origin, user, admin) {
     return r.json();
   };
   const sheet = await load();
+  const endpoint = path + "/evaluation";
+  assert.equal((await request(endpoint)).status, 404);
+  assert.equal((await request(endpoint, "POST")).status, 409);
   const invalid = { name: "uji.jpg", mime: "image/jpeg", data: "YWJj" };
   assert.equal(
     (await request(path + "/evidence", "POST", invalid)).status,
@@ -113,10 +116,24 @@ export async function exercises(db, origin, user, admin) {
       "CLOUDINARY_API_KEY",
     ])
       assert.ok(env[key]);
+    const { chromium } = await import("playwright");
+    const browser = await chromium.launch({
+      channel: process.env.BROWSER_CHANNEL || "chrome",
+    });
+    const page = await browser.newPage({
+      viewport: { width: 640, height: 480 },
+    });
+    const readable = process.env.HANI_TEST_READABLE === "1";
+    if (readable)
+      await page.setContent(
+        "<main style='padding:30px;font:26px sans-serif'>Jawaban soal 1<br>Akad murabahah<br>Harga jual = biaya + margin<br>Rp10.000.000 + Rp2.000.000<br>= Rp12.000.000</main>",
+      );
+    const capture = await page.screenshot();
+    await browser.close();
     const photo = {
       name: "test.png",
       mime: "image/png",
-      data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+      data: capture.toString("base64"),
     };
     assert.equal(
       (await request(path + "/evidence", "POST", photo)).status,
@@ -133,6 +150,10 @@ export async function exercises(db, origin, user, admin) {
       /\/image\/authenticated\/(?:s--[\w-]+--\/)?v\d+\/(hani-studi\/evidence\/[\w-]+)\.png$/,
     )?.[1];
     assert.ok(public_id, "Unexpected test asset path");
+    const vision =
+      process.env.HANI_TEST_GEMINI === "1"
+        ? await request(endpoint, "POST")
+        : null;
     const timestamp = String(Math.floor(Date.now() / 1000));
     const signature = createHash("sha256")
       .update(
@@ -162,6 +183,22 @@ export async function exercises(db, origin, user, admin) {
     assert.equal((await cleanup.json()).result, "ok");
     assert.equal((await load()).hasEvidence, true);
     console.log("Cloudinary test upload and cleanup passed");
+    if (vision) {
+      assert.equal(vision.status, 200);
+      assert.equal(
+        (await vision.json()).status,
+        readable ? "GRADED" : "NEEDS_REVIEW",
+      );
+      console.log(
+        readable
+          ? "Gemini Vision evaluation passed"
+          : "Blank image review passed",
+      );
+    }
+    await db.query(
+      "update submissions set evidence_urls='[]' where task_id=$1::uuid",
+      [data.request],
+    );
   }
   await db.query(
     `UPDATE tasks SET status='IN_PROGRESS',started_at=now()-interval '121 minutes',deadline_at=now()-interval '1 minute',submitted_at=null WHERE id=$1::uuid`,
@@ -179,6 +216,37 @@ export async function exercises(db, origin, user, admin) {
   assert.deepEqual(expired.answers, payload.answers);
   assert.equal(expired.status, "PENDING_GRADING");
   assert.equal(expired.submitted, expired.deadline);
+  const pending = await request(endpoint);
+  assert.equal(pending.status, 200);
+  assert.equal((await pending.json()).questions[0].key, null);
+  const response = await request(endpoint, "POST");
+  assert.equal(response.status, 200);
+  const live = process.env.HANI_TEST_GEMINI === "1";
+  const status = live ? "GRADED" : "GRADING_FAILED";
+  assert.equal((await response.json()).status, status);
+  const report = await (
+    await request(endpoint, "GET", undefined, admin)
+  ).json();
+  assert.equal(report.status, status);
+  assert.equal((await load()).status, status);
+  assert.equal((await request(endpoint, "POST")).status, 409);
+  if (live) {
+    assert.ok(report.score >= 0 && report.score <= 100);
+    assert.equal(report.items.length, 5);
+    assert.ok(report.items.slice(1).every((q) => q.percent === 0));
+    assert.ok(report.feedback.personal && report.feedback.advice);
+    assert.equal(
+      (await request(endpoint, "POST", undefined, admin)).status,
+      409,
+    );
+    console.log("Live Gemini evaluation passed");
+  } else {
+    assert.equal(report.score, null);
+    assert.equal(
+      (await request(endpoint, "POST", undefined, admin)).status,
+      200,
+    );
+  }
   console.log(
     "Exercise API passed. Source:",
     process.env.HANI_TEST_GEMINI === "1" ? "Gemini" : "isolated fixtures",

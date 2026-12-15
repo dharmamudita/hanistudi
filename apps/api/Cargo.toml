@@ -18,6 +18,7 @@ hex = "0.4"
 serde = { version = "1", features = ["derive"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "native-tls", "multipart"] }
 base64 = "0.22"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }

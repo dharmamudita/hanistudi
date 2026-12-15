@@ -1,4 +1,6 @@
 mod generate;
+pub(crate) mod grading;
+mod scoring;
 use super::{config, limit, token, Config, Failure, Result, INVALID};
 use axum::{
     extract::{DefaultBodyLimit, Path},
@@ -18,6 +20,10 @@ const CONFLICT: Failure = Failure(StatusCode::CONFLICT);
 pub(super) fn routes() -> Router {
     Router::new()
         .route(
+            "/api/v1/tasks/{id}/evaluation",
+            get(grading::detail).post(grading::start),
+        )
+        .route(
             "/api/v1/tasks/{id}/evidence",
             post(evidence).layer(DefaultBodyLimit::max(4_400_000)),
         )
@@ -34,6 +40,13 @@ pub(super) fn routes() -> Router {
         )
 }
 async fn student(headers: &HeaderMap) -> Result<(&'static Config, String)> {
+    let (cfg, id, admin) = actor(headers).await?;
+    if admin {
+        return Err(Failure(StatusCode::FORBIDDEN));
+    }
+    Ok((cfg, id))
+}
+async fn actor(headers: &HeaderMap) -> Result<(&'static Config, String, bool)> {
     let session = token(headers).ok_or(INVALID)?;
     let cfg = config()?;
     let (id, role): (String, String) = sqlx::query_as(
@@ -45,10 +58,7 @@ async fn student(headers: &HeaderMap) -> Result<(&'static Config, String)> {
     .fetch_optional(&cfg.db)
     .await?
     .ok_or(INVALID)?;
-    if role != "USER" {
-        return Err(Failure(StatusCode::FORBIDDEN));
-    }
-    Ok((cfg, id))
+    Ok((cfg, id, role == "ADMIN"))
 }
 
 pub(super) async fn expire(cfg: &Config) -> Result<()> {
@@ -163,18 +173,20 @@ async fn evidence(
     if !uuid(&id) {
         return Err(MISSING);
     }
-    let ready:Option<bool>=sqlx::query_scalar("select status='PENDING_GRADING' and evidence_urls='[]' from public.submissions where task_id=$1::uuid and user_id=$2::uuid")
- .bind(&id).bind(&user).persistent(false).fetch_optional(&cfg.db).await?;
+    limit(cfg, &cfg.digest(&format!("evidence:{user}")), 8).await?;
+    let mut tx = cfg.db.begin().await?;
+    let ready:Option<bool>=sqlx::query_scalar("select status='PENDING_GRADING' and grading_started_at is null and evidence_urls='[]' from public.submissions where task_id=$1::uuid and user_id=$2::uuid for update")
+ .bind(&id).bind(&user).persistent(false).fetch_optional(&mut *tx).await?;
     if !ready.ok_or(MISSING)? {
         return Err(CONFLICT);
     }
-    limit(cfg, &cfg.digest(&format!("evidence:{user}")), 8).await?;
     let urls = file.evidence().await?;
-    let update=sqlx::query("update public.submissions set evidence_urls=$3,updated_at=now() where task_id=$1::uuid and user_id=$2::uuid and status='PENDING_GRADING' and evidence_urls='[]'")
- .bind(id).bind(user).bind(urls).persistent(false).execute(&cfg.db).await?;
+    let update=sqlx::query("update public.submissions set evidence_urls=$3,updated_at=now() where task_id=$1::uuid and user_id=$2::uuid and status='PENDING_GRADING' and grading_started_at is null and evidence_urls='[]'")
+ .bind(id).bind(user).bind(urls).persistent(false).execute(&mut *tx).await?;
     if update.rows_affected() != 1 {
         return Err(CONFLICT);
     }
+    tx.commit().await?;
     Ok(Json(json!({"hasEvidence":true})))
 }
 async fn save(

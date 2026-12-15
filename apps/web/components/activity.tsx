@@ -87,6 +87,23 @@ export function Filters(props: ListProps) {
             ))}
           </select>
         )}
+        {!users && (
+          <div className="flex items-center gap-2 min-w-0">
+            {["min", "max"].map((key) => (
+              <input
+                key={key}
+                name={key}
+                className={control + " lg:w-32"}
+                type="number"
+                min={0}
+                max={100}
+                aria-label={key === "min" ? "Nilai minimum" : "Nilai maksimum"}
+                placeholder={key === "min" ? "Nilai min." : "Nilai maks."}
+                defaultValue={query.get(key) ?? ""}
+              />
+            ))}
+          </div>
+        )}
         <Button type="submit" className="h-11">
           Terapkan
         </Button>
@@ -99,7 +116,9 @@ export function Filters(props: ListProps) {
               ? " · Tanggal pengumpulan"
               : " · Tanggal dibuat")}
         </span>
-        {["q", "status", "days", "student"].some((k) => query.has(k)) && (
+        {["q", "status", "days", "student", "min", "max"].some((k) =>
+          query.has(k),
+        ) && (
           <Link className="font-semibold text-accent" href={route(props)}>
             Hapus filter
           </Link>
@@ -209,15 +228,19 @@ export function Activity({
                   </p>
                   <p className="font-bold">{row.course}</p>
                   <p className="text-muted mt-1">{row.topic}</p>
-                  {!admin &&
-                    row.started &&
-                    (row.status === "IN_PROGRESS" || row.submitted) && (
+                  {row.started &&
+                    ((!admin && row.status === "IN_PROGRESS") ||
+                      row.submitted) && (
                       <Link
                         prefetch={false}
-                        href={"/tasks/" + row.id + "/work"}
+                        href={
+                          row.submitted
+                            ? (admin ? "/admin/tasks/" : "/history/") + row.id
+                            : "/tasks/" + row.id + "/work"
+                        }
                         className="mt-3 inline-flex items-center gap-1 py-1 text-accent font-semibold"
                       >
-                        {row.submitted ? "Lihat jawaban" : "Lanjutkan"}
+                        {row.submitted ? "Lihat penilaian" : "Lanjutkan"}
                         <ChevronRight size={16} />
                       </Link>
                     )}

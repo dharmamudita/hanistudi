@@ -6,7 +6,9 @@ Masuk dengan akun yang sudah dibuat. Akses dashboard memerlukan sesi aktif. Baca
 
 ## Latihan
 
-Buka /tasks/new setelah masuk sebagai pengguna. Siapkan GEMINI_MODEL, GEMINI_API_KEY dan ketiga variabel CLOUDINARY di server. Jalankan migrasi sebelum membuat tugas. Waktu 120 menit dimulai saat soal siap. Draf disimpan ke database. Foto bukti opsional bisa diunggah setelah pengumpulan. Tugas yang dikumpulkan menunggu penilaian.
+Buka /tasks/new setelah masuk sebagai pengguna. Siapkan GEMINI_MODEL, GEMINI_API_KEY dan ketiga variabel CLOUDINARY di server. Jalankan migrasi sebelum membuat tugas. Waktu 120 menit dimulai saat soal siap. Draf disimpan ke database. Foto bukti opsional bisa diunggah setelah pengumpulan. Setelah pengumpulan, pilih **Nilai sekarang** atau unggah foto. Tanpa tindakan, penilaian otomatis dimulai setelah tiga menit. Nilai dan pembahasan tersedia di Histori. Pengelola membuka Tugas untuk memeriksa hasil atau mengulangi penilaian yang gagal.
+
+Jalankan migrasi kelima sebelum memperbarui backend. Proses Rust lokal memeriksa antrean setiap 20 detik, termasuk saat browser tertutup. Gunakan HANI_GRADING_WORKER=off untuk mematikannya. Di Vercel, halaman hasil juga memicu penilaian yang sudah waktunya. Untuk memproses antrean saat semua browser tertutup, jalankan proses Rust secara terpisah dengan database yang sama.
 
 ## Menjalankan aplikasi
 
@@ -73,7 +75,7 @@ node --test tests/dashboard.mjs
 Remove-Item Env:HANI_API_EXERCISE_ONLY
 ```
 
-Untuk uji integrasi opsional yang memakai kuota penyedia, aktifkan HANI_TEST_GEMINI=1 atau HANI_TEST_CLOUDINARY=1 bersama HANI_API_EXERCISE_ONLY=1 dan gunakan `node --env-file=.env --test tests/dashboard.mjs`. Uji Cloudinary mengunggah gambar uji satu piksel dan menghapusnya kembali.
+Untuk uji integrasi opsional yang memakai kuota penyedia, aktifkan HANI_TEST_GEMINI=1 atau HANI_TEST_CLOUDINARY=1 bersama HANI_API_EXERCISE_ONLY=1 dan gunakan `node --env-file=.env --test tests/dashboard.mjs`. Uji Cloudinary mengunggah gambar kosong dan menghapusnya kembali. Aktifkan HANI_TEST_READABLE=1 untuk menguji gambar berisi contoh jawaban. Uji antrean terpisah menggunakan HANI_TEST_QUEUE=1 dengan node --test tests/dashboard.mjs tanpa kunci Gemini.
 
 ## Target satu proyek Vercel
 

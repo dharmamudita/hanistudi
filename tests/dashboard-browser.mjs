@@ -4,7 +4,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { chromium } from "playwright";
 import { randomBytes } from "node:crypto";
 
-export async function testBrowser(host, userPassword, adminPassword) {
+export async function testBrowser(host, userPassword, adminPassword, db) {
   const baseURL = "http://127.0.0.1:3287";
   const web = spawn(
     process.execPath,
@@ -39,6 +39,7 @@ export async function testBrowser(host, userPassword, adminPassword) {
     browser = await chromium.launch({
       channel: process.env.BROWSER_CHANNEL || "chrome",
     });
+    let submittedId;
     for (const admin of [false, true]) {
       const page = await browser.newPage({ baseURL, reducedMotion: "reduce" });
       const errors = [];
@@ -168,17 +169,68 @@ export async function testBrowser(host, userPassword, adminPassword) {
         await page.reload();
         await answer.waitFor();
         assert.equal(await answer.isEditable(), false);
-        await page
-          .getByLabel("Galeri")
-          .setInputFiles({
-            name: "uji.png",
-            mimeType: "image/png",
-            buffer: await page.screenshot(),
-          });
+        await page.getByLabel("Galeri").setInputFiles({
+          name: "uji.png",
+          mimeType: "image/png",
+          buffer: await page.screenshot(),
+        });
         await page.getByRole("button", { name: "Hapus foto" }).click();
         await page.getByText("Galeri").waitFor();
+        submittedId = new URL(page.url()).pathname.split("/")[2];
+        await page
+          .getByRole("link", { name: "Lihat detail penilaian" })
+          .click();
+        await page.getByText("Rincian jawaban").waitFor();
+        await page.getByRole("button", { name: "Nilai sekarang" }).click();
+        await page.getByText("Penilaian gagal", { exact: true }).waitFor();
+        assert.equal(await page.getByText("Ulangi penilaian").count(), 0);
+        await responsive("evaluation-failure");
         await page.goto("/dashboard");
         await page.getByRole("link", { name: "Pengaturan" }).click();
+      }
+      if (admin) {
+        await page.goto("/admin/tasks/" + submittedId);
+        const retry = page.getByRole("button", { name: "Ulangi penilaian" });
+        await retry.waitFor();
+        const response = page.waitForResponse(
+          (r) =>
+            r.url().endsWith("/evaluation") && r.request().method() === "POST",
+        );
+        await retry.click();
+        assert.equal((await response).status(), 200);
+        await retry.waitFor();
+        const items = Array.from({ length: 5 }, () => ({
+          weight: 2,
+          percent: 40,
+          notes: "Catatan uji",
+          discussion: "Pembahasan uji",
+        }));
+        await db.query("update tasks set status='GRADED' where id=$1::uuid", [
+          submittedId,
+        ]);
+        await db.query(
+          "update submissions set status='GRADED' where task_id=$1::uuid",
+          [submittedId],
+        );
+        await db.query(
+          "insert into evaluations(submission_id,grading_status,final_score,question_scores,feedback,graded_at) select id,'GRADED',40,$2,$3,now() from submissions where task_id=$1::uuid",
+          [
+            submittedId,
+            JSON.stringify(items),
+            JSON.stringify({ personal: "Evaluasi uji", advice: "Materi uji" }),
+          ],
+        );
+        await page.reload();
+        await page.getByText("Nilai akhir").waitFor();
+        assert.equal(await page.getByText("Pembahasan uji").count(), 5);
+        await responsive("evaluation");
+        await page.goto("/admin/tasks?min=40&max=40");
+        await page.getByText("Topik uji", { exact: true }).waitFor();
+        await page.getByLabel("Nilai minimum").fill("41");
+        await page.getByLabel("Nilai maksimum").fill("100");
+        await page.getByRole("button", { name: "Terapkan" }).click();
+        await page.getByText(/0 tugas .*Tanggal dibuat/).waitFor();
+        await page.goto("/admin/settings");
       }
       await page.getByRole("button", { name: "Keluar dari akun" }).click();
       await page.waitForURL(baseURL + (admin ? "/admin" : "/login"));

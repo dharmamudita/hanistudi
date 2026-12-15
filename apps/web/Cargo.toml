@@ -48,3 +48,7 @@ path = "api/v1/tasks/[id].rs"
 [[bin]]
 name = "task-evidence"
 path = "api/v1/tasks/[id]/evidence.rs"
+
+[[bin]]
+name = "task-evaluation"
+path = "api/v1/tasks/[id]/evaluation.rs"

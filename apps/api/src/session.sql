@@ -1,4 +1,4 @@
--- $1 session digest, $2 view, $3 search text, $4 status, $5 period, $6 page, $7 student.
+-- $1 session digest, $2 view, $3 search text, $4 status, $5 period, $6 page, $7 student, $8 minimum score, $9 maximum score.
 WITH actor AS (
   SELECT p.id,p.full_name,p.study_program,p.role,c.identifier
   FROM hani_internal.sessions s
@@ -29,6 +29,8 @@ WITH actor AS (
   WHERE ($2<>'history' OR submitted_at IS NOT NULL)
   AND ($7='' OR (v.user_id::text=$7 AND EXISTS (SELECT 1 FROM actor WHERE role='ADMIN')))
   AND ($4='' OR v.status=$4)
+  AND ($8::int IS NULL OR v.final_score >= $8)
+  AND ($9::int IS NULL OR v.final_score <= $9)
   AND ($3='' OR strpos(lower(concat_ws(' ',course_name,topic,full_name,npm)),lower($3))>0)
   AND ($5::int=0 OR
        CASE WHEN $2='history' THEN submitted_day ELSE created_day END

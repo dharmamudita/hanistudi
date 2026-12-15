@@ -9,4 +9,4 @@
 - Profil dan kata sandi bisa diubah melalui Pengaturan. Pengguna juga dapat menyimpan program studi. Setelah mengganti kata sandi, login kembali di setiap perangkat.
 - Sesi berakhir 12 jam sejak masuk. Masuk ulang untuk melanjutkan tugas yang masih aktif. Tenggat tugas tetap berjalan selama pengguna keluar.
 - Pengguna dapat membuat latihan melalui /tasks/new dan melanjutkan tugas dari /tasks.
-- Penilaian otomatis, percakapan, pengelolaan akun orang lain dari UI serta refresh sesi belum tersedia.
+- Percakapan, pengelolaan akun orang lain dari UI serta refresh sesi belum tersedia.

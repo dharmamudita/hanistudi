@@ -8,7 +8,7 @@ import {
   ChevronRight,
   ChevronLeft,
 } from "lucide-react";
-import { Evidence } from "./evidence";
+import { Evaluation } from "./evaluation";
 import { Button } from "./ui/button";
 
 const kinds = {
@@ -243,17 +243,8 @@ function Exercise({ sheet, url }: { sheet: Sheet; url: string }) {
               <CheckCircle2 className="text-emerald-700 shrink-0" />
               Jawaban berhasil dikumpulkan.
             </h2>
-            <p className="text-muted text-sm mt-2">
-              {sheet.status === "IN_PROGRESS" ||
-              sheet.status === "PENDING_GRADING"
-                ? "Menunggu penilaian. "
-                : ""}
-              Jawaban sudah dikunci.
-            </p>
-            {(sheet.status === "IN_PROGRESS" ||
-              sheet.status === "PENDING_GRADING") && (
-              <Evidence url={url} uploaded={sheet.hasEvidence} />
-            )}
+            <p className="text-muted text-sm mt-2">Jawaban sudah dikunci.</p>
+            <Evaluation id={url.split("/").at(-1)!} compact />
           </section>
         ) : remaining <= 0 ? (
           <div role="alert" className={card}>

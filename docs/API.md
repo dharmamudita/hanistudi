@@ -15,13 +15,21 @@ Router Rust berada di `apps/api/src`. Server lokal membaca .env dari akar dan me
 | GET | /api/v1/tasks/{id} | Soal, jawaban pengguna, revisi dan waktu server |
 | PATCH | /api/v1/tasks/{id} | Simpan draf |
 | POST | /api/v1/tasks/{id} | Kumpulkan jawaban |
+| GET | /api/v1/tasks/{id}/evaluation | Lihat jawaban dan hasil sebagai pemilik atau admin |
+| POST | /api/v1/tasks/{id}/evaluation | Mulai penilaian atau ulangi pemeriksaan sebagai admin |
 | POST | /api/v1/tasks/{id}/evidence | Lampirkan satu gambar setelah pengumpulan |
 
 ## Latihan
 
 Hanya pengguna pemilik yang dapat membuka dan memperbarui latihan. Pembuatan menerima request (UUID unik per formulir), course, topic, description, difficulty (EASY, MEDIUM, HARD, MIXED), count (5, 10, 15, 20) dan file opsional. Gunakan kembali UUID yang sama saat mencoba ulang permintaan yang terputus. Materi teks tanpa lampiran memerlukan minimal 30 karakter. Lampiran memakai objek name, mime dan data (base64 tanpa awalan). Batas berkas 3 MiB. Materi mendukung PDF, PNG, JPEG dan WebP. Permintaan evidence menerima objek gambar langsung.
 
-PATCH dan POST pada tugas menerima revision dan answers berupa pemetaan UUID soal ke teks hingga 5.000 karakter. Pilihan ganda memakai teks opsi. Status 409 menandakan revisi berbeda atau unggahan sudah ditutup. Status 410 menandakan tugas sudah ditutup. Muat ulang untuk mendapatkan jawaban terakhir yang tersimpan. Setelah tenggat, server mengunci perubahan. Migrasi keempat mengaktifkan pengumpulan otomatis per menit jika pg_cron tersedia. API juga memeriksa tenggat saat membaca data. Penilaian belum berjalan.
+PATCH dan POST pada tugas menerima revision dan answers berupa pemetaan UUID soal ke teks hingga 5.000 karakter. Pilihan ganda memakai teks opsi. Status 409 menandakan revisi berbeda atau unggahan sudah ditutup. Status 410 menandakan tugas sudah ditutup. Muat ulang untuk mendapatkan jawaban terakhir yang tersimpan. Setelah tenggat, server mengunci perubahan. Migrasi keempat mengaktifkan pengumpulan otomatis per menit jika pg_cron tersedia. API juga memeriksa tenggat saat membaca data. Filter min dan max menerima nilai bulat 0 sampai 100 pada daftar tugas dan histori.
+
+## Penilaian
+
+Migrasi kelima menambahkan grading_started_at. Backend mengambil satu tugas dengan pembaruan atomik, lalu memeriksa revisi sebelum menyimpan hasil. Jika proses terhenti, tugas dapat diambil lagi setelah tiga menit. Tugas dengan foto dapat dinilai segera. Foto diteruskan ke Gemini untuk transkripsi dan pemeriksaan. Foto kosong atau tidak terbaca menghasilkan NEEDS_REVIEW tanpa skor. Kegagalan layanan atau format menghasilkan GRADING_FAILED. Pengelola bisa mengulang kedua status tersebut.
+
+Nilai akhir adalah rata-rata tertimbang dari persentase tiap soal, dibulatkan ke dua angka desimal. Pilihan ganda berbobot 1, uraian 2, hitungan dan analisis 3, studi kasus 4. Kunci pilihan ganda diperiksa oleh server. Pembahasan dan jawaban acuan tersedia sesudah penilaian selesai.
 
 ## Sesi
 

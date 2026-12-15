@@ -21,6 +21,9 @@ test("profiles enforces identity constraints and blocks public reads", async () 
         "utf8",
       ),
     );
+    await db.exec(
+      await readFile("supabase/migrations/20261215000500_grading.sql", "utf8"),
+    );
     const auth = await db.query(
       "SELECT tablename FROM pg_tables WHERE schemaname='hani_internal' AND rowsecurity",
     );

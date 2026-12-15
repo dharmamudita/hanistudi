@@ -5,9 +5,11 @@ import { Camera, ImagePlus } from "lucide-react";
 export function Evidence({
   url,
   uploaded,
+  onUploaded,
 }: {
   url: string;
   uploaded: boolean;
+  onUploaded: () => void;
 }) {
   const [image, setImage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -65,6 +67,7 @@ export function Evidence({
         );
       if (!response.ok) throw Error();
       setDone(true);
+      onUploaded();
       setImage("");
     } catch {
       setError(
