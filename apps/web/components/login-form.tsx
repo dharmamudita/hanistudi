@@ -17,18 +17,20 @@ export function LoginForm({ admin }: { admin: boolean }) {
   const [error, setError] = useState<{ field?: string; message: string }>();
   const Identity = admin ? UserRound : IdCard;
   const Toggle = visible ? EyeOff : Eye;
-  const label = admin ? "Username atau email" : "NPM";
-  function submit(event: React.FormEvent<HTMLFormElement>) {
+  const label = admin ? "ID akun" : "NPM";
+  const [busy, setBusy] = useState(false);
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
     const form = event.currentTarget;
     const id = form.elements.namedItem("identifier") as HTMLInputElement;
     const password = form.elements.namedItem("password") as HTMLInputElement;
-    if (!id.value.trim() || (!admin && !/^\d+$/.test(id.value.trim()))) {
+    if (!/^\d{1,32}$/.test(id.value.trim())) {
       id.focus();
       return setError({
         field: id.id,
         message: admin
-          ? "Masukkan username atau email admin."
+          ? "Masukkan ID akun dalam bentuk angka."
           : "Masukkan NPM dalam bentuk angka.",
       });
     }
@@ -36,13 +38,44 @@ export function LoginForm({ admin }: { admin: boolean }) {
       password.focus();
       return setError({ field: password.id, message: "Masukkan kata sandi." });
     }
-    password.value = "";
+    setBusy(true);
+    setError(undefined);
     setVisible(false);
-    setError({
-      message: navigator.onLine
-        ? "Login belum tersedia. Gunakan tautan pratinjau dashboard tanpa kata sandi."
-        : "Kamu sedang offline. Periksa koneksi dan coba lagi.",
-    });
+    try {
+      const response = await fetch(
+        admin ? "/api/v1/auth/admin/login" : "/api/v1/auth/login",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Hani-Request": "1",
+          },
+          body: JSON.stringify({
+            identifier: id.value.trim(),
+            password: password.value,
+          }),
+          signal: AbortSignal.timeout(25000),
+        },
+      );
+      if (response.ok) {
+        window.location.replace(admin ? "/admin/dashboard" : "/dashboard");
+        return;
+      }
+      setError({
+        message:
+          response.status === 429
+            ? "Terlalu banyak percobaan. Coba lagi dalam 10 menit."
+            : response.status === 401
+              ? label + " atau kata sandi salah."
+              : "Layanan masuk belum tersedia. Coba lagi.",
+      });
+    } catch {
+      setError({
+        message: "Tidak dapat terhubung. Periksa jaringan dan coba lagi.",
+      });
+    }
+    password.value = "";
+    setBusy(false);
   }
   const icon =
     "absolute left-4 top-1/2 -translate-y-1/2 text-secondary pointer-events-none";
@@ -67,10 +100,10 @@ export function LoginForm({ admin }: { admin: boolean }) {
             id="identifier"
             required
             autoComplete="username"
-            inputMode={admin ? "text" : "numeric"}
-            placeholder={
-              admin ? "Masukkan username atau email" : "Masukkan NPM kamu"
-            }
+            inputMode="numeric"
+            disabled={busy}
+            maxLength={32}
+            placeholder={admin ? "Masukkan ID akun" : "Masukkan NPM kamu"}
             aria-invalid={error?.field === "identifier"}
           />
         </div>
@@ -88,6 +121,8 @@ export function LoginForm({ admin }: { admin: boolean }) {
             required
             autoComplete="current-password"
             id="password"
+            disabled={busy}
+            maxLength={128}
             type={visible ? "text" : "password"}
             placeholder="Masukkan kata sandi"
             aria-invalid={error?.field === "password"}
@@ -108,8 +143,13 @@ export function LoginForm({ admin }: { admin: boolean }) {
           {error.message}
         </p>
       )}
-      <Button className="w-full mt-2 h-[54px] text-base" type="submit">
-        {admin ? "Masuk sebagai admin" : "Masuk"}
+      <Button
+        className="w-full mt-2 h-[54px] text-base"
+        type="submit"
+        disabled={busy}
+        aria-busy={busy}
+      >
+        {busy ? "Memeriksa akun…" : "Masuk"}
         <ArrowRight />
       </Button>
     </form>

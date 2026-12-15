@@ -76,8 +76,8 @@ try {
   const result = await db.query(
     `SELECT tablename FROM pg_tables WHERE schemaname='public'
  AND tablename=ANY($1::text[]) AND rowsecurity
- AND NOT has_table_privilege('anon', 'public.'||tablename,'SELECT,INSERT,UPDATE,DELETE')
- AND NOT has_table_privilege('authenticated', 'public.'||tablename,'SELECT,INSERT,UPDATE,DELETE')`,
+ AND NOT has_table_privilege('anon', format('%I.%I',schemaname,tablename),'SELECT,INSERT,UPDATE,DELETE')
+ AND NOT has_table_privilege('authenticated', format('%I.%I',schemaname,tablename),'SELECT,INSERT,UPDATE,DELETE')`,
     [tables],
   );
   if (result.rowCount !== tables.length) throw Error("RLS");

@@ -11,12 +11,14 @@
     "lint": "npm run lint -w apps/web",
     "typecheck": "npm run typecheck -w apps/web",
     "test": "node --test tests/migration.test.mjs && playwright test",
+    "test:dashboard": "node --test tests/dashboard.mjs",
     "dev:api": "cargo run --bin local",
     "db:check": "node --env-file=.env scripts/migrate.mjs",
     "db:migrate": "node --env-file=.env scripts/migrate.mjs --apply"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3",
+    "@electric-sql/pglite-socket": "^0.3.4",
     "@playwright/test": "^1.66.0",
     "pg": "^8.23.1",
     "prettier": "^3.10.3"

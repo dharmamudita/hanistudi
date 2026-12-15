@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
 for (const [binary, port] of [
-  ["local", 4000],
+  ["local", 4098],
   ["health", 4099],
 ]) {
   test("HTTP " + binary, async () => {
@@ -13,7 +13,12 @@ for (const [binary, port] of [
       {
         windowsHide: true,
         stdio: "inherit",
-        env: { ...process.env, VERCEL_DEV: "1", VERCEL_DEV_PORT: String(port) },
+        env: {
+          ...process.env,
+          HANI_API_PORT: String(port),
+          VERCEL_DEV: "1",
+          VERCEL_DEV_PORT: String(port),
+        },
       },
     );
     try {

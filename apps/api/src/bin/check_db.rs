@@ -14,6 +14,7 @@ async fn main() -> ExitCode {
     match sqlx::query_scalar::<_, bool>(
         "SELECT relrowsecurity FROM pg_class WHERE oid = 'public.profiles'::regclass",
     )
+    .persistent(false)
     .fetch_one(&pool)
     .await
     {

@@ -1,0 +1,231 @@
+use super::{Exercise, INVALID_INPUT};
+use crate::auth::{Failure, Result, DOWN};
+use axum::http::StatusCode;
+use base64::{engine::general_purpose::STANDARD, Engine};
+use reqwest::{multipart, Client};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+const BAD_OUTPUT: Failure = Failure(StatusCode::BAD_GATEWAY);
+const BAD_FILE: Failure = Failure(StatusCode::UNSUPPORTED_MEDIA_TYPE);
+fn setting(name: &str) -> Result<String> {
+    std::env::var(name)
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .ok_or(DOWN)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Attachment {
+    name: String,
+    mime: String,
+    data: String,
+}
+impl Attachment {
+    pub fn validate(&self) -> Result<()> {
+        let bytes = STANDARD.decode(&self.data).map_err(|_| BAD_FILE)?;
+        if bytes.len() > 3 * 1024 * 1024 {
+            return Err(Failure(StatusCode::PAYLOAD_TOO_LARGE));
+        }
+        let ext = self
+            .name
+            .rsplit_once('.')
+            .ok_or(BAD_FILE)?
+            .1
+            .to_ascii_lowercase();
+        let valid = match (self.mime.as_str(), ext.as_str()) {
+            ("image/jpeg", "jpg" | "jpeg") => bytes.starts_with(&[255, 216, 255]),
+            ("image/png", "png") => bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
+            ("image/webp", "webp") => {
+                bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP")
+            }
+            ("application/pdf", "pdf") => {
+                bytes.starts_with(b"%PDF-") && bytes.windows(5).any(|w| w == b"%%EOF")
+            }
+            _ => false,
+        };
+        if !valid {
+            return Err(BAD_FILE);
+        }
+        Ok(())
+    }
+    pub(super) async fn evidence(&self) -> Result<Value> {
+        self.validate()?;
+        if !self.mime.starts_with("image/") {
+            return Err(BAD_FILE);
+        }
+        let client = Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .map_err(|_| DOWN)?;
+        self.store(&client, "hani-studi/evidence").await
+    }
+    async fn store(&self, client: &Client, folder: &'static str) -> Result<Value> {
+        let cloud = setting("CLOUDINARY_CLOUD_NAME")?;
+        let timestamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|_| DOWN)?
+            .as_secs()
+            .to_string();
+
+        let signed = format!(
+            "folder={folder}&timestamp={timestamp}&type=authenticated{}",
+            setting("CLOUDINARY_API_SECRET")?
+        );
+        let signature = hex::encode(Sha256::digest(signed.as_bytes()));
+        let form = multipart::Form::new()
+            .text("folder", folder)
+            .text("timestamp", timestamp)
+            .text("api_key", setting("CLOUDINARY_API_KEY")?)
+            .text("signature", signature)
+            .text("type", "authenticated")
+            .text("file", format!("data:{};base64,{}", self.mime, self.data));
+        let response = client
+            .post(format!(
+                "https://api.cloudinary.com/v1_1/{cloud}/auto/upload"
+            ))
+            .timeout(Duration::from_secs(30))
+            .multipart(form)
+            .send()
+            .await
+            .map_err(|_| DOWN)?;
+        if !response.status().is_success() {
+            eprintln!("Cloudinary upload: {}", response.status());
+            return Err(Failure(StatusCode::FAILED_DEPENDENCY));
+        }
+        let asset: Value = response.json().await.map_err(|_| DOWN)?;
+        if asset["type"] != "authenticated" || !asset["secure_url"].is_string() {
+            return Err(DOWN);
+        }
+        Ok(json!([asset["secure_url"]]))
+    }
+}
+
+#[derive(Deserialize)]
+pub(super) struct Question {
+    pub text: String,
+    pub kind: String,
+    pub options: Vec<String>,
+    pub answer: String,
+    pub rubric: String,
+}
+#[derive(Deserialize)]
+struct Output {
+    clarification: String,
+    questions: Vec<Question>,
+}
+
+fn schema() -> Value {
+    json!({"type":"object","required":["clarification","questions"],"properties":{
+    "clarification":{"type":"string"},
+    "questions":{"type":"array","items":{"type":"object","required":["text","kind","options","answer","rubric"],"properties":{
+    "text":{"type":"string"},"kind":{"type":"string","enum":["CHOICE","ESSAY","CASE","CALCULATION","ANALYSIS"]},
+    "options":{"type":"array","items":{"type":"string"}},"answer":{"type":"string"},"rubric":{"type":"string"}
+    }}}}})
+}
+fn validate(output: Output, count: i32) -> Result<Vec<Question>> {
+    if !output.clarification.trim().is_empty() {
+        return Err(INVALID_INPUT);
+    }
+    if output.questions.len() != count as usize {
+        return Err(BAD_OUTPUT);
+    }
+    let mut seen = std::collections::HashSet::new();
+    for q in &output.questions {
+        if q.text.trim().is_empty()
+            || q.text.len() > 6000
+            || !seen.insert(q.text.trim().to_lowercase())
+            || q.answer.trim().is_empty()
+            || q.rubric.trim().is_empty()
+        {
+            return Err(BAD_OUTPUT);
+        }
+        match q.kind.as_str() {
+            "CHOICE"
+                if (4..=5).contains(&q.options.len())
+                    && q.options
+                        .iter()
+                        .all(|v| !v.trim().is_empty() && v.len() <= 1200)
+                    && q.options
+                        .iter()
+                        .collect::<std::collections::HashSet<_>>()
+                        .len()
+                        == q.options.len()
+                    && q.options.contains(&q.answer) => {}
+            "ESSAY" | "CASE" | "CALCULATION" | "ANALYSIS" if q.options.is_empty() => {}
+            _ => return Err(BAD_OUTPUT),
+        }
+    }
+    Ok(output.questions)
+}
+
+pub(super) async fn generate(input: &Exercise) -> Result<(Vec<Question>, Value)> {
+    let client = Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(90))
+        .build()
+        .map_err(|_| DOWN)?;
+    let model = setting("GEMINI_MODEL")?;
+    let mut parts = vec![
+        json!({"text":json!({"mata_kuliah":input.course,"materi":input.topic,"penjelasan":input.description,"kesulitan":input.difficulty,"jumlah_soal":input.count}).to_string()}),
+    ];
+    if let Some(file) = &input.file {
+        parts.push(json!({"inlineData":{"mimeType":file.mime,"data":file.data}}));
+    }
+    let body = json!({
+    "systemInstruction":{"parts":[{"text":include_str!("prompt.txt")}]},
+    "contents":[{"role":"user","parts":parts}],
+    "generationConfig":{"responseMimeType":"application/json","responseJsonSchema":schema(),"maxOutputTokens":20000}
+    });
+    let start = std::time::Instant::now();
+    let mut retry = true;
+    let response = loop {
+        let response = client
+            .post(format!(
+                "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+            ))
+            .header("x-goog-api-key", setting("GEMINI_API_KEY")?)
+            .json(&body)
+            .send()
+            .await
+            .map_err(|_| DOWN)?;
+        if retry
+            && response.status() == StatusCode::SERVICE_UNAVAILABLE
+            && start.elapsed() < Duration::from_secs(8)
+        {
+            retry = false;
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            continue;
+        }
+        break response;
+    };
+    if !response.status().is_success() {
+        eprintln!("Gemini generation: {}", response.status());
+        return Err(match response.status() {
+            StatusCode::TOO_MANY_REQUESTS => Failure(StatusCode::TOO_MANY_REQUESTS),
+            _ => DOWN,
+        });
+    }
+    let result: Value = response.json().await.map_err(|_| BAD_OUTPUT)?;
+    let content = result
+        .pointer("/candidates/0/content/parts")
+        .and_then(Value::as_array)
+        .ok_or(BAD_OUTPUT)?;
+    let text: String = content
+        .iter()
+        .filter(|p| p["thought"] != true)
+        .filter_map(|p| p["text"].as_str())
+        .collect();
+    let questions = validate(
+        serde_json::from_str(&text).map_err(|_| BAD_OUTPUT)?,
+        input.count,
+    )?;
+    let urls = match &input.file {
+        Some(file) => file.store(&client, "hani-studi/materials").await?,
+        None => json!([]),
+    };
+    Ok((questions, urls))
+}

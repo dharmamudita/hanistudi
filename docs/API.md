@@ -1,11 +1,55 @@
-# API tahap pertama
+# API Hani Studi
 
-Satu endpoint publik untuk memeriksa proses Rust.
+Router Rust berada di `apps/api/src`. Server lokal membaca .env dari akar dan mendengarkan 127.0.0.1 port 4000. Next.js meneruskan permintaan lokal /api/v1/* ke sana. Di Vercel setiap endpoint memiliki binary di apps/web/Cargo.toml dan memakai VercelLayer.
 
-| Metode | Path | Respons |
+| Metode | Path | Fungsi |
 | --- | --- | --- |
-| GET | /api/v1/health | HTTP 200 dengan `{"status":"ok"}` |
+| GET | /api/v1/health | Liveness Rust tanpa pemeriksaan database |
+| POST | /api/v1/auth/login | Login NPM dengan role USER |
+| POST | /api/v1/auth/admin/login | Login ID akun dengan role ADMIN |
+| GET | /api/v1/auth/me | Identitas, statistik dan aktivitas sesuai sesi |
+| POST | /api/v1/auth/logout | Cabut sesi aktif dan hapus cookie |
+| PATCH | /api/v1/users/me | Perbarui nama akun sendiri dan program studi pengguna |
+| PATCH | /api/v1/users/me/password | Verifikasi kata sandi lama, ubah hash dan cabut semua sesi akun |
+| POST | /api/v1/tasks | Buat latihan dari materi dengan Gemini |
+| GET | /api/v1/tasks/{id} | Soal, jawaban pengguna, revisi dan waktu server |
+| PATCH | /api/v1/tasks/{id} | Simpan draf |
+| POST | /api/v1/tasks/{id} | Kumpulkan jawaban |
+| POST | /api/v1/tasks/{id}/evidence | Lampirkan satu gambar setelah pengumpulan |
 
-Tidak memeriksa database atau layanan eksternal. Endpoint autentikasi dan data belum dibuat. Permintaan POST ke health ditolak dengan 405. Router aplikasi berada di `apps/api/src/lib.rs`. Hanya `bin/local.rs` membuka port 4000. Fungsi `apps/web/api/v1/health.rs` memakai VercelLayer.
+## Latihan
 
-Saat lokal, Next.js meneruskan /api/v1/* ke 127.0.0.1 port 4000. Di Vercel setiap fungsi Rust memerlukan entri [[bin]] unik di apps/web/Cargo.toml. Tambahkan validasi sesi dan role di Rust sebelum membuka endpoint bisnis.
+Hanya pengguna pemilik yang dapat membuka dan memperbarui latihan. Pembuatan menerima request (UUID unik per formulir), course, topic, description, difficulty (EASY, MEDIUM, HARD, MIXED), count (5, 10, 15, 20) dan file opsional. Gunakan kembali UUID yang sama saat mencoba ulang permintaan yang terputus. Materi teks tanpa lampiran memerlukan minimal 30 karakter. Lampiran memakai objek name, mime dan data (base64 tanpa awalan). Batas berkas 3 MiB. Materi mendukung PDF, PNG, JPEG dan WebP. Permintaan evidence menerima objek gambar langsung.
+
+PATCH dan POST pada tugas menerima revision dan answers berupa pemetaan UUID soal ke teks hingga 5.000 karakter. Pilihan ganda memakai teks opsi. Status 409 menandakan revisi berbeda atau unggahan sudah ditutup. Status 410 menandakan tugas sudah ditutup. Muat ulang untuk mendapatkan jawaban terakhir yang tersimpan. Setelah tenggat, server mengunci perubahan. Migrasi keempat mengaktifkan pengumpulan otomatis per menit jika pg_cron tersedia. API juga memeriksa tenggat saat membaca data. Penilaian belum berjalan.
+
+## Sesi
+
+Login membutuhkan JSON dengan dua string identifier dan password. Setiap POST dan PATCH membutuhkan header X-Hani-Request bernilai 1. Jangan aktifkan CORS lintas origin untuk rute sesi. Respons autentikasi memakai Cache-Control private, no-store. Status 401 menandakan sesi atau kredensial tidak valid. Status 403 menandakan permintaan ditolak. Status 429 menandakan batas percobaan tercapai. Status 503 menandakan layanan belum siap.
+
+Cookie hani_session bersifat HttpOnly, SameSite=Lax dan Secure kecuali untuk konfigurasi pengembangan HTTP lokal. Token acak berlaku 12 jam tanpa perpanjangan otomatis. Server menyimpan digest dengan HMAC menggunakan SESSION_SECRET. Penggantian kunci mengakhiri sesi lama. Akun nonaktif tidak dapat mengakses data.
+
+Halaman dilindungi di server Next.js menggunakan /auth/me. SQL membatasi data berdasarkan role profil di database. Ringkasan menggunakan zona waktu Asia/Jakarta. Jumlah masuk hari ini mencakup akun pengguna yang terakhir berhasil login hari ini, termasuk pengujian.
+
+### Kueri dashboard
+
+Gunakan `GET /api/v1/auth/me?view=history&page=2`. Daftar tugas, histori dan pengguna memakai 10 entri per halaman. Nilai matches menunjukkan jumlah hasil setelah penyaringan. Dashboard pengelola memuat lima tugas dan empat pengguna terbaru.
+
+| Parameter | Arti |
+| --- | --- |
+| view | dashboard, users, history atau tasks |
+| q | Kata kunci, maksimal 100 karakter |
+| page | Nomor halaman mulai 1 |
+| days | 0 semua waktu, 1 hari ini, -1 kemarin, 7 atau 30 hari terakhir |
+| status | Status tugas sesuai skema atau active dan inactive untuk daftar pengguna |
+| student | UUID pengguna untuk membatasi daftar tugas pengelola |
+
+Histori memakai tanggal pengumpulan, daftar tugas memakai tanggal dibuat. Grafik dan statistik keseluruhan tetap menggunakan seluruh data yang boleh diakses. Aktivitas harian dihitung dari pengumpulan tugas. Hari beruntun dihitung sampai hari ini atau kemarin jika hari ini belum ada pengumpulan.
+
+### Pengaturan
+
+PATCH memerlukan cookie sesi dan header X-Hani-Request bernilai 1. Kirim JSON profil dengan name (1–80 karakter) dan program (maksimal 160 karakter, kosong untuk menghapus). NPM, role dan status aktivasi tidak dapat diubah di sini.
+
+Perubahan kata sandi memakai currentPassword dan newPassword. Kata sandi baru harus berbeda dan panjangnya minimal 8 karakter hingga 128 byte. Setelah sukses, server mengembalikan 204 dan mengakhiri semua sesi akun. Status 422 menunjukkan input tidak valid. Verifikasi kata sandi dibatasi enam percobaan per sepuluh menit.
+
+Untuk Vercel, aktifkan variabel sistem VERCEL_URL dan atur DATABASE_URL, SESSION_SECRET serta NEXT_PUBLIC_APP_URL. Jika Deployment Protection aktif, siapkan VERCEL_AUTOMATION_BYPASS_SECRET untuk panggilan internal menuju deployment sendiri. Uji routing dan cookie lewat HTTPS sebelum produksi.

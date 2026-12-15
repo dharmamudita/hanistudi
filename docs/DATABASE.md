@@ -1,6 +1,6 @@
 # Supabase PostgreSQL
 
-Dua migrasi telah diterapkan pada proyek Supabase yang ditunjuk .env. Seluruh tabel aplikasi memakai RLS. Hak akses langsung anon dan authenticated dicabut. Akses data aplikasi akan melalui backend Rust dengan pemeriksaan sesi, role, dan kepemilikan. Akses Supabase Realtime masih memerlukan rancangan otorisasi tersendiri.
+Tiga migrasi telah diterapkan pada proyek Supabase yang ditunjuk .env. Seluruh tabel aplikasi memakai RLS. Hak akses langsung anon dan authenticated dicabut. Akses data aplikasi melalui backend Rust dengan pemeriksaan sesi, role, dan kepemilikan. Akses Supabase Realtime masih memerlukan rancangan otorisasi tersendiri.
 
 | Kelompok | Tabel |
 | --- | --- |
@@ -9,7 +9,7 @@ Dua migrasi telah diterapkan pada proyek Supabase yang ditunjuk .env. Seluruh ta
 | Percakapan | conversations, messages |
 | Informasi dan audit | notifications, activity_logs, grading_audit_logs |
 
-NPM bertipe teks dan unik. Jawaban draf disiapkan melalui submissions. Relasi gabungan membatasi jawaban pada pemilik tugas. Skema belum mengaktifkan fitur login, autosave, penilaian, atau chat. Tidak ada penyalinan dari browser karena implementasi pratinjau belum menyimpan data pengguna. Jangan simpan data aplikasi dalam localStorage, sessionStorage, atau IndexedDB.
+NPM bertipe teks dan unik. Jawaban draf disiapkan melalui submissions. Relasi gabungan membatasi jawaban pada pemilik tugas. Migrasi autentikasi menambahkan tiga tabel internal untuk kredensial, sesi dan pembatasan percobaan. Lihat [panduan akun](AUTH.md). Tidak ada penyalinan dari browser karena implementasi pratinjau belum menyimpan data pengguna. Jangan simpan data aplikasi dalam localStorage, sessionStorage, atau IndexedDB.
 
 ## Menjalankan migrasi
 
@@ -22,4 +22,4 @@ NPM bertipe teks dan unik. Jawaban draf disiapkan melalui submissions. Relasi ga
 
 DATABASE_URL lokal memakai koneksi langsung untuk migrasi. Untuk runtime serverless gunakan URL pooler transaksi dari panel Connect Supabase. SQLx memakai maksimum dua koneksi per pool, waktu tunggu lima detik, verifikasi TLS untuk Supabase, dan cache statement dimatikan.
 
-SUPABASE_ANON_KEY belum digunakan dan boleh kosong. SUPABASE_SERVICE_ROLE_KEY hanya untuk backend. Kunci ini tidak boleh dipakai sebagai pengganti anon key. SESSION_SECRET telah disiapkan untuk fase autentikasi. GEMINI_MODEL ditetapkan ke gemini-3.5-flash-lite setelah pengujian respons teks. Integrasi aplikasi dengan Gemini dan Cloudinary tetap berada dalam tahap berikutnya.
+SUPABASE_ANON_KEY belum digunakan dan boleh kosong. SUPABASE_SERVICE_ROLE_KEY hanya untuk backend. Kunci ini tidak boleh dipakai sebagai pengganti anon key. SESSION_SECRET digunakan untuk digest sesi. GEMINI_MODEL ditetapkan ke gemini-3.1-flash-lite setelah pengujian pembuatan soal. Lampiran menggunakan Cloudinary dengan akses authenticated.

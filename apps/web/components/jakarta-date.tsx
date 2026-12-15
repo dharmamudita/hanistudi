@@ -10,7 +10,7 @@ const hourFormat = new Intl.DateTimeFormat("en-GB", {
   hourCycle: "h23",
   timeZone,
 });
-export function JakartaDate({ admin }: { admin: boolean }) {
+export function JakartaDate({ name }: { name: string }) {
   const [date, setDate] = useState<Date>();
   useEffect(() => {
     const update = () => setDate(new Date());
@@ -33,11 +33,7 @@ export function JakartaDate({ admin }: { admin: boolean }) {
         {date && dateFormat.format(date)}
       </p>
       <h1 className="text-3xl font-bold tracking-tight mt-2">
-        {admin
-          ? "Dashboard admin"
-          : date
-            ? "Selamat " + greeting + "!"
-            : "Selamat datang!"}
+        {date ? "Selamat " + greeting : "Selamat datang"}, {name}!
       </h1>
     </>
   );

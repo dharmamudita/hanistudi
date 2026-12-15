@@ -5,156 +5,310 @@ import {
   ArrowRight,
   MessageCircle,
   Users,
-  UserCheck,
+  CalendarDays,
   ClipboardList,
   CircleCheck,
   Clock,
   ChartNoAxesColumn,
+  ChevronRight,
   Flame,
-  BookOpen,
-  CalendarDays,
 } from "lucide-react";
 import { adminPages, userPages } from "@/lib/navigation";
+import type { Account } from "@/lib/session";
 import { Button } from "./ui/button";
 import { JakartaDate } from "./jakarta-date";
-const userStats = [
-  ["Tugas selesai", CircleCheck],
-  ["Tugas dikerjakan", BookOpen],
-  ["Rata-rata nilai", ChartNoAxesColumn],
-  ["Streak belajar", Flame],
-] as const;
-const adminStats = [
-  ["Total pengguna", Users],
-  ["Aktif hari ini", UserCheck],
-  ["Tugas dibuat hari ini", ClipboardList],
-  ["Selesai hari ini", CircleCheck],
-  ["Belum selesai", Clock],
-  ["Rata-rata nilai", ChartNoAxesColumn],
-] as const;
+import { Settings } from "./settings";
+
+import { Filters, Pagination, Activity, Week } from "./activity";
 const panel = "bg-white border border-border rounded-2xl shadow-paper";
+const dates = new Intl.DateTimeFormat("id-ID", {
+  timeZone: "Asia/Jakarta",
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
+const times = new Intl.DateTimeFormat("id-ID", {
+  timeZone: "Asia/Jakarta",
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+});
 export function Dashboard({
-  admin = false,
+  account,
   section,
+  query,
 }: {
-  admin?: boolean;
+  query: URLSearchParams;
+  account: Account;
   section: string;
 }) {
+  const admin = account.role === "ADMIN";
   const page = (admin ? adminPages : userPages).find((p) => p.slug === section);
   if (!page) notFound();
-  if (page.description)
+  if (section === "settings")
     return (
-      <div className={panel + " py-20 px-5 text-center"}>
-        <page.icon className="mx-auto text-accent" size={36} />
-        <h1 className="mt-5 text-2xl font-bold">{page.title}</h1>
-        <p className="mt-3 text-muted text-sm">{page.description}</p>
-        <Button asChild variant="ghost" className="mt-6">
-          <Link href={admin ? "/admin/dashboard" : "/dashboard"}>
-            Kembali ke dashboard
-            <ArrowRight />
-          </Link>
-        </Button>
-      </div>
+      <Settings
+        admin={admin}
+        program={account.program}
+        name={account.name}
+        identifier={account.identifier}
+      />
     );
+  const props = { account, section, query };
+  if (admin) return <Monitor {...props} />;
+  if (section === "chat")
+    return (
+      <section className={panel + " text-center p-12"}>
+        <MessageCircle className="mx-auto text-accent" />
+        <h1 className="font-bold text-2xl mt-4">Pesan</h1>
+        <p className="text-muted mt-2">Percakapan belum tersedia.</p>
+      </section>
+    );
+  if (section !== "dashboard")
+    return (
+      <>
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+          <h1 className="font-bold text-3xl">{page.title}</h1>
+          {section === "tasks" && (
+            <Button asChild>
+              <Link href="/tasks/new">
+                Buat tugas <ArrowRight />
+              </Link>
+            </Button>
+          )}
+        </div>
+        {section === "history" && (
+          <div className="flex flex-wrap gap-x-6 gap-y-2 mb-6 text-muted text-sm">
+            <span>
+              Dikumpulkan <b>{account.stats.finished}</b>
+            </span>
+            <span>
+              Nilai tertinggi <b>{account.stats.highest ?? "—"}</b>
+            </span>
+            <span>
+              Rata-rata <b>{account.stats.average ?? "—"}</b>
+            </span>
+          </div>
+        )}
+        <Filters {...props} />
+        <Activity
+          account={account}
+          history={section === "history"}
+          filtered={query.size > 0}
+        />
+        <Pagination {...props} />
+      </>
+    );
+  const { stats } = account;
+  const data = [
+    ["Belajar beruntun", account.streak + " hari", Flame],
+    ["Sedang dikerjakan", stats.ongoing, Clock],
+    ["Tugas selesai", stats.finished, CircleCheck],
+    ["Rata-rata nilai", stats.average ?? "—", ChartNoAxesColumn],
+  ] as const;
   return (
     <>
-      <JakartaDate admin={admin} />
-      <p className="text-muted text-sm mt-2">
-        Statistik akan tampil setelah data {admin ? "pengguna" : "belajar"}{" "}
-        terhubung.
-      </p>
-      <dl
-        className={
-          "my-7 grid gap-3 grid-cols-2 " +
-          (admin ? "md:grid-cols-3" : "md:grid-cols-4")
-        }
-      >
-        {(admin ? adminStats : userStats).map(([title, Icon]) => (
+      <JakartaDate name={account.name.split(" ")[0]} />
+      <section className="mt-7 bg-[#fcebf3] rounded-2xl flex items-center justify-between p-6 md:px-10">
+        <div>
+          <h2 className="font-bold text-2xl tracking-tight">
+            Belajar hari ini
+          </h2>
+          <p className="mt-3 text-muted text-sm">
+            {stats.today
+              ? stats.today + " tugas sudah kamu kumpulkan hari ini."
+              : "Sedikit demi sedikit, kamu sedang berkembang."}
+          </p>
+          <Button asChild className="mt-6">
+            <Link
+              href={stats.ongoing ? "/tasks?status=IN_PROGRESS" : "/tasks/new"}
+            >
+              {stats.ongoing ? "Lanjutkan belajar" : "Mulai belajar"}
+              <ArrowRight />
+            </Link>
+          </Button>
+        </div>
+        <Image
+          className="art hidden sm:block w-48"
+          src="/studi.webp"
+          width={192}
+          height={192}
+          alt=""
+        />
+      </section>
+      <h2 className="mt-8 text-lg font-bold">Progres belajar</h2>
+      <dl className="mt-4 grid gap-3 grid-cols-2 md:grid-cols-4">
+        {data.map(([title, value, Icon]) => (
           <div key={title} className={panel + " p-4 sm:p-5"}>
             <dt className="flex flex-col lg:flex-row gap-2 lg:items-center text-muted text-sm">
               <Icon size={20} className="text-accent" />
               {title}
             </dt>
-            <dd
-              aria-label="Belum tersedia"
-              className="font-data text-2xl mt-3 font-semibold"
-            >
-              —
-            </dd>
+            <dd className="font-data text-2xl mt-3 font-semibold">{value}</dd>
           </div>
         ))}
       </dl>
-      {admin ? (
-        <Activity />
-      ) : (
-        <>
-          <section className="bg-[#fcebf3] rounded-2xl flex items-center justify-between p-6 md:px-10">
-            <div>
-              <h2 className="font-bold text-2xl tracking-tight">
-                Belajar hari ini
-              </h2>
-              <p className="mt-3 text-muted text-sm">
-                Sedikit demi sedikit, kamu sedang berkembang.
-              </p>
-              <Button asChild className="mt-6">
-                <Link href="/tasks">
-                  Lihat tugas
-                  <ArrowRight />
-                </Link>
-              </Button>
-            </div>
-            <Image
-              className="art hidden sm:block w-48"
-              src="/studi.webp"
-              width={192}
-              height={192}
-              alt=""
-            />
-          </section>
-          <Link
-            aria-label="Chat admin"
-            className="fixed right-5 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] md:bottom-7 md:right-8 size-14 rounded-full bg-primary hover:bg-[#ff94c8] shadow-lg shadow-pink-200/50 grid place-items-center"
-            href="/chat"
-          >
-            <MessageCircle />
-          </Link>
-        </>
-      )}
+      <Week account={account} />
+      <Link
+        aria-label="Pesan"
+        className="fixed right-5 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] md:bottom-7 md:right-8 size-14 rounded-full bg-primary hover:bg-[#ff94c8] shadow-lg shadow-pink-200/50 grid place-items-center"
+        href="/chat"
+      >
+        <MessageCircle />
+      </Link>
     </>
   );
 }
-function Activity() {
+function Monitor(props: {
+  account: Account;
+  section: string;
+  query: URLSearchParams;
+}) {
+  const { account, section, query } = props;
+  const { stats, students } = account;
+  if (!students) throw Error("Data pemantauan tidak tersedia");
+  const overview = section === "dashboard";
+  const title = overview
+    ? "Pemantauan belajar"
+    : section === "users"
+      ? "Daftar pengguna"
+      : "Pemantauan tugas";
+  const data = [
+    ["Total pengguna", students.count, Users],
+    ["Tugas hari ini", stats.created, ClipboardList],
+    ["Dikumpulkan hari ini", stats.today, CircleCheck],
+  ] as const;
   return (
-    <section className={panel + " overflow-hidden"}>
-      <h2 className="font-bold text-lg p-5">Aktivitas hari ini</h2>
-      <div className="hidden md:block overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-pale text-muted">
-            <tr>
-              {[
-                "Tanggal",
-                "Pengguna",
-                "Status",
-                "Mata kuliah",
-                "Materi",
-                "Durasi",
-                "Nilai",
-              ].map((name) => (
-                <th
-                  scope="col"
-                  className="p-4 whitespace-nowrap font-medium"
-                  key={name}
+    <>
+      <header className="flex flex-wrap gap-3 items-center justify-between mb-7">
+        <div>
+          <p className="text-sm text-muted mb-1.5">
+            Akademik /{" "}
+            {overview
+              ? "Ringkasan"
+              : section === "users"
+                ? "Pengguna"
+                : "Tugas"}
+          </p>
+          <h1 className="text-[26px] lg:text-3xl font-bold tracking-tight">
+            {title}
+          </h1>
+        </div>
+        <span className="flex items-center gap-2 text-sm font-data text-muted">
+          <CalendarDays size={17} />
+          {dates.format(new Date())} · WIB
+        </span>
+      </header>
+      {overview && (
+        <>
+          <dl className="grid sm:grid-cols-3 rounded-2xl bg-[#353451] text-white divide-y sm:divide-y-0 sm:divide-x divide-white/15 p-3 shadow-paper">
+            {data.map(([title, value, Icon]) => (
+              <div
+                key={title}
+                className="flex sm:block items-center justify-between p-3 lg:p-5"
+              >
+                <dt className="flex items-center gap-2 text-sm text-[#eeedf6]">
+                  <Icon size={18} className="text-[#ffb5d9] shrink-0" />
+                  {title}
+                </dt>
+                <dd className="font-data text-2xl sm:text-4xl sm:mt-4 font-semibold">
+                  {value}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <div className="flex gap-x-7 gap-y-2 flex-wrap text-sm my-6 text-muted">
+            <span>
+              Masuk hari ini <b className="text-ink">{students.active}</b>
+            </span>
+            <span>
+              Tugas berjalan <b className="text-ink">{stats.ongoing}</b>
+            </span>
+            <span>
+              Rata-rata nilai <b className="text-ink">{stats.average ?? "—"}</b>
+            </span>
+          </div>
+        </>
+      )}
+      {overview ? (
+        <div className="mb-6">
+          <Week account={account} />
+        </div>
+      ) : (
+        <Filters {...props} />
+      )}
+      {section !== "users" && (
+        <Activity account={account} filtered={query.size > 0} />
+      )}
+      {section !== "tasks" && (
+        <section className={panel + " mt-6"}>
+          <div className="flex justify-between p-5 items-center border-b border-border">
+            <h2 className="font-bold">Akses pengguna</h2>
+            {overview && (
+              <Link
+                className="flex items-center gap-1 text-accent font-semibold text-sm"
+                href="/admin/users"
+              >
+                Lihat semua
+                <ChevronRight size={16} />
+              </Link>
+            )}
+          </div>
+          {students.list.length === 0 && (
+            <p className="p-6 text-muted text-sm">
+              {query.size
+                ? "Tidak ada pengguna yang cocok."
+                : "Belum ada pengguna."}
+            </p>
+          )}
+          {students.list.map((person) => (
+            <div
+              key={person.id}
+              className="flex flex-wrap gap-4 justify-between items-center p-5 border-b border-border last:border-0"
+            >
+              <div className="flex items-center gap-3">
+                <div className="grid place-items-center bg-[#f0effa] font-bold rounded-full size-10">
+                  {person.name.charAt(0)}
+                </div>
+                <div>
+                  <p className="font-semibold wrap-anywhere">{person.name}</p>
+                  <p className="font-data text-xs text-muted mt-1">
+                    {person.npm}
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-3 text-xs">
+                <span className="text-muted">
+                  {person.lastLogin
+                    ? "Terakhir masuk " +
+                      times.format(new Date(person.lastLogin)) +
+                      " WIB"
+                    : "Belum pernah masuk"}
+                </span>
+                <span
+                  className={
+                    person.enabled
+                      ? "rounded-full px-3 py-1.5 text-[#19674c] bg-[#e6f7ef]"
+                      : "text-muted"
+                  }
                 >
-                  {name}
-                </th>
-              ))}
-            </tr>
-          </thead>
-        </table>
-      </div>
-      <p className="p-10 text-center text-muted text-sm">
-        <CalendarDays className="mx-auto mb-3 text-accent" />
-        Data aktivitas belum terhubung.
-      </p>
-    </section>
+                  {person.enabled ? "Akun aktif" : "Nonaktif"}
+                </span>
+                <Link
+                  href={"/admin/tasks?student=" + person.id}
+                  className="inline-flex items-center gap-1 text-accent font-semibold py-2"
+                  aria-label={"Tugas " + person.name}
+                >
+                  Lihat tugas
+                  <ChevronRight size={15} />
+                </Link>
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
+      {!overview && <Pagination {...props} />}
+    </>
   );
 }

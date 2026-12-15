@@ -12,10 +12,23 @@ test("profiles enforces identity constraints and blocks public reads", async () 
     await db.exec(
       await readFile("supabase/migrations/20261215000200_learning.sql", "utf8"),
     );
+    await db.exec(
+      await readFile("supabase/migrations/20261215000300_auth.sql", "utf8"),
+    );
+    await db.exec(
+      await readFile(
+        "supabase/migrations/20261215000400_workspace.sql",
+        "utf8",
+      ),
+    );
+    const auth = await db.query(
+      "SELECT tablename FROM pg_tables WHERE schemaname='hani_internal' AND rowsecurity",
+    );
+    assert.equal(auth.rows.length, 3);
     const { rows } = await db.query(`SELECT tablename FROM pg_tables
       WHERE schemaname = 'public' AND rowsecurity
-      AND NOT has_table_privilege('anon', 'public.' || tablename, 'SELECT,INSERT,UPDATE,DELETE')
-      AND NOT has_table_privilege('authenticated', 'public.' || tablename, 'SELECT,INSERT,UPDATE,DELETE')`);
+      AND NOT has_table_privilege('anon', format('%I.%I',schemaname,tablename), 'SELECT,INSERT,UPDATE,DELETE')
+      AND NOT has_table_privilege('authenticated', format('%I.%I',schemaname,tablename), 'SELECT,INSERT,UPDATE,DELETE')`);
     assert.equal(rows.length, 10);
     const insert = "insert into profiles (npm,full_name) values ('001','Test')";
     await db.exec(insert);

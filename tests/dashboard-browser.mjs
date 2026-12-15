@@ -1,0 +1,196 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { setTimeout as sleep } from "node:timers/promises";
+import { chromium } from "playwright";
+import { randomBytes } from "node:crypto";
+
+export async function testBrowser(host, userPassword, adminPassword) {
+  const baseURL = "http://127.0.0.1:3287";
+  const web = spawn(
+    process.execPath,
+    [
+      "node_modules/next/dist/bin/next",
+      "start",
+      "apps/web",
+      "-H",
+      "127.0.0.1",
+      "-p",
+      "3287",
+    ],
+    {
+      windowsHide: true,
+      env: {
+        ...process.env,
+        VERCEL_URL: "",
+        HANI_API_PORT: host.split(":")[1],
+      },
+      stdio: ["ignore", "pipe", "inherit"],
+    },
+  );
+  let browser;
+  try {
+    let ready = false;
+    web.stdout.on("data", (data) => {
+      if (String(data).includes("Ready in")) ready = true;
+    });
+    for (let n = 0; !ready && n < 120 && web.exitCode === null; n++)
+      await sleep(100);
+    assert.ok(ready, "Next.js failed to start on port 3287");
+    browser = await chromium.launch({
+      channel: process.env.BROWSER_CHANNEL || "chrome",
+    });
+    for (const admin of [false, true]) {
+      const page = await browser.newPage({ baseURL, reducedMotion: "reduce" });
+      const errors = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      // The production rewrite is fixed at build time. Route browser API calls to the isolated Rust process.
+      await page.route("**/api/v1/**", async (route) => {
+        const response = await route.fetch({
+          url: route
+            .request()
+            .url()
+            .replace(baseURL, "http://" + host),
+        });
+        await route.fulfill({ response });
+      });
+      page.setDefaultTimeout(12000);
+      const prefix = admin ? "/admin" : "";
+      await page.goto(admin ? "/admin" : "/login");
+      const login = async (password) => {
+        await page.locator("#identifier").fill(admin ? "9999" : "0001");
+        await page.locator("#password").fill(password);
+        const response = page.waitForResponse(
+          (r) =>
+            r.url().includes("/api/v1/auth/") &&
+            r.request().method() === "POST",
+        );
+        await page.getByRole("button", { name: "Masuk", exact: true }).click();
+        assert.equal((await response).status(), 200);
+        await page.waitForURL(baseURL + prefix + "/dashboard");
+        await page.getByText("Aktivitas 7 hari terakhir").waitFor();
+      };
+      await login(admin ? adminPassword : userPassword);
+      async function responsive(name) {
+        for (const width of [1280, 768, 390, 320]) {
+          await page.setViewportSize({ width, height: 860 });
+          assert.ok(
+            await page.evaluate(
+              () => document.documentElement.scrollWidth <= innerWidth,
+            ),
+            name + " overflows at " + width,
+          );
+          if (
+            process.env.HANI_SCREENSHOTS === "1" &&
+            (width === 390 || width === 1280)
+          )
+            await page.screenshot({
+              path: "test-results/" + name + width + ".png",
+              fullPage: true,
+            });
+        }
+      }
+      await responsive(admin ? "admin-overview" : "overview");
+      await page.goto(admin ? "/admin/users" : "/history");
+      await page.getByLabel("Berikutnya").click();
+      await page
+        .getByText(admin ? "Halaman 2 dari 6" : "Halaman 2 dari 2")
+        .waitFor();
+      await responsive(admin ? "directory" : "history");
+      await page.getByLabel("Pencarian").fill(admin ? "5001" : "Topik 33");
+      await page.getByRole("button", { name: "Terapkan" }).click();
+      await page
+        .getByText(admin ? "1 pengguna" : "1 tugas · Tanggal pengumpulan", {
+          exact: true,
+        })
+        .waitFor();
+      if (admin) {
+        await page
+          .getByRole("link", { name: "Tugas Test 1", exact: true })
+          .click();
+        await page.getByText("Lain", { exact: true }).waitFor();
+        await page
+          .getByText("1 tugas · Tanggal dibuat", { exact: true })
+          .waitFor();
+      }
+      await page.getByRole("link", { name: "Pengaturan" }).click();
+      await page.getByText("Profil saya").waitFor();
+      await responsive(admin ? "admin-settings" : "settings");
+      await page.getByLabel("Nama lengkap").fill("Profil Uji");
+      if (!admin)
+        await page.getByLabel("Program studi").fill("Akuntansi Syariah");
+      await page.getByRole("button", { name: "Simpan profil" }).click();
+      await page.getByText("Profil berhasil disimpan.").waitFor();
+      await page.reload();
+      assert.equal(
+        await page.getByLabel("Nama lengkap").inputValue(),
+        "Profil Uji",
+      );
+      if (!admin) {
+        assert.equal(
+          await page.getByLabel("Program studi").inputValue(),
+          "Akuntansi Syariah",
+        );
+        const replacement = randomBytes(16).toString("hex");
+        await page.locator("#currentPassword").fill(userPassword);
+        await page.locator("#newPassword").fill(replacement);
+        await page.locator("#confirm").fill("mismatch");
+        await page.getByText("Ubah kata sandi", { exact: true }).click();
+        await page.getByText("Konfirmasi kata sandi belum cocok.").waitFor();
+        await page.locator("#confirm").fill(replacement);
+        await page.getByText("Ubah kata sandi", { exact: true }).click();
+        await page.getByText("Masuk kembali", { exact: true }).click();
+        await login(replacement);
+        await page.goto("/tasks");
+        await page.getByRole("link", { name: "Buat tugas" }).click();
+        await page.getByLabel("Mata kuliah").fill("Uji");
+        await page.getByLabel("Topik atau subbab").fill("Uji");
+        await page.getByRole("button", { name: "Buat latihan soal" }).click();
+        await page.getByText(/Tulis minimal 30/).waitFor();
+        await responsive("create");
+        await page.goto("/tasks");
+        await page
+          .getByRole("link", { name: "Lanjutkan", exact: true })
+          .first()
+          .click();
+        const answer = page.getByLabel("Jawabanmu");
+        await answer.fill("Tersimpan di server");
+        await page.getByText("Tersimpan", { exact: true }).waitFor();
+        await page.reload();
+        await answer.waitFor();
+        assert.equal(await answer.inputValue(), "Tersimpan di server");
+        await responsive("workspace");
+        await page.getByRole("button", { name: "Berikutnya" }).click();
+        await page.getByLabel("Dua").check();
+        await page.getByRole("button", { name: "Kumpulkan jawaban" }).click();
+        await page.getByText(/3 soal belum dijawab/).waitFor();
+        await page.getByRole("button", { name: "Ya, kumpulkan" }).click();
+        await page.getByText("Jawaban berhasil dikumpulkan.").waitFor();
+        await page.reload();
+        await answer.waitFor();
+        assert.equal(await answer.isEditable(), false);
+        await page
+          .getByLabel("Galeri")
+          .setInputFiles({
+            name: "uji.png",
+            mimeType: "image/png",
+            buffer: await page.screenshot(),
+          });
+        await page.getByRole("button", { name: "Hapus foto" }).click();
+        await page.getByText("Galeri").waitFor();
+        await page.goto("/dashboard");
+        await page.getByRole("link", { name: "Pengaturan" }).click();
+      }
+      await page.getByRole("button", { name: "Keluar dari akun" }).click();
+      await page.waitForURL(baseURL + (admin ? "/admin" : "/login"));
+      assert.equal(
+        await page.evaluate(() => localStorage.length + sessionStorage.length),
+        0,
+      );
+      assert.deepEqual(errors, []);
+      await page.close();
+    }
+  } finally {
+    web.kill();
+    await browser?.close();
+  }
+}
