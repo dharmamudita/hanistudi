@@ -1,0 +1,24 @@
+{
+  "name": "hani-studi",
+  "private": true,
+  "workspaces": [
+    "apps/web"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w apps/web",
+    "build": "npm run build -w apps/web",
+    "start": "npm run start -w apps/web",
+    "lint": "npm run lint -w apps/web",
+    "typecheck": "npm run typecheck -w apps/web",
+    "test": "node --test tests/migration.test.mjs && playwright test",
+    "dev:api": "cargo run --bin local",
+    "db:check": "node --env-file=.env scripts/migrate.mjs",
+    "db:migrate": "node --env-file=.env scripts/migrate.mjs --apply"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@playwright/test": "^1.66.0",
+    "pg": "^8.23.1",
+    "prettier": "^3.10.3"
+  }
+}

@@ -1,0 +1,50 @@
+@import "tailwindcss";
+@theme {
+  --font-sans: "Plus Jakarta Sans Variable", sans-serif;
+  --font-data: "Inter Variable", sans-serif;
+  --color-primary: #ff80be;
+  --color-soft: #fff0f7;
+  --color-pale: #fff7fa;
+  --color-ink: #29232a;
+  --color-secondary: #827681;
+  --color-muted: #716471;
+  --color-border: #f0e5eb;
+  --color-accent: #b33170;
+  --color-success: #36a879;
+  --color-warning: #e8a34a;
+  --color-danger: #e56b78;
+  --shadow-paper: 0 5px 24px #61243907;
+}
+@layer base {
+  body {
+    @apply text-ink bg-white antialiased;
+  }
+  button,
+  a {
+    -webkit-tap-highlight-color: transparent;
+  }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 3px solid #cc3d84;
+    outline-offset: 4px;
+  }
+  ::selection {
+    background: #ffd3e9;
+  }
+}
+.art {
+  mask-image:
+    linear-gradient(transparent, #000 5%, #000 95%, transparent),
+    linear-gradient(90deg, transparent, #000 3%, #000 97%, transparent);
+  mask-composite: intersect;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}

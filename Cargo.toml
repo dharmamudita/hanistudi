@@ -1,0 +1,6 @@
+[workspace]
+members = ["apps/api", "apps/web"]
+resolver = "2"
+
+[profile.dev]
+debug = 0
