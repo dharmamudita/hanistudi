@@ -21,7 +21,10 @@ test(
       host: "127.0.0.1",
       maxConnections: 4,
     });
-    let api;
+    let api, liveDB;
+    const live =
+      process.env.HANI_LIVE_CHAT === "1" &&
+      process.env.HANI_CHAT_BROWSER === "1";
     try {
       await db.exec("create role anon;create role authenticated");
       for (const name of (await readdir("supabase/migrations"))
@@ -29,11 +32,26 @@ test(
         .sort()) {
         await db.exec(await readFile("supabase/migrations/" + name, "utf8"));
       }
+      // Keep all profiles/messages in PGlite. Forward only random test topic names.
+      if (live) {
+        const { default: pg } = await import("pg");
+        liveDB = new pg.Pool({
+          max: 1,
+          connectionString: process.env.DATABASE_URL,
+          ssl: {
+            rejectUnauthorized: true,
+            ca: await readFile("supabase/prod-ca-2021.crt"),
+          },
+        });
+        await liveDB.query("select 1");
+      }
       await server.start();
       const address = server.getServerConn();
       assert.match(address, /^127\.0\.0\.1:\d+$/);
       const env = {
         ...process.env,
+        SUPABASE_ANON_KEY: live ? process.env.SUPABASE_ANON_KEY : "",
+        HANI_TEST_PGLITE: "1",
         SESSION_SECRET: randomBytes(32).toString("hex"),
         HANI_API_PORT: "0",
         HANI_GRADING_WORKER: process.env.HANI_TEST_QUEUE === "1" ? "on" : "off",
@@ -126,6 +144,11 @@ test(
       const first = await login(),
         second = await login(),
         admin = await login(true);
+      if (process.env.HANI_TEST_CHAT === "1") {
+        const { chat } = await import("./chat.mjs");
+        await chat(db, origin, first, admin);
+        return;
+      }
       const me = async (cookie, query = "") => {
         const result = await send("auth/me?" + query, cookie);
         assert.equal(result.status, 200);
@@ -192,11 +215,12 @@ test(
       assert.equal((await me(admin)).role, "ADMIN");
       const { testBrowser } = await import("./dashboard-browser.mjs");
       await seedExercise(db);
-      await testBrowser(host, next, secret, db);
+      await testBrowser(host, next, secret, db, liveDB);
     } finally {
       api?.kill();
       await server.stop();
       await db.close();
+      await liveDB?.end();
     }
   },
 );

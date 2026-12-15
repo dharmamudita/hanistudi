@@ -19,7 +19,7 @@ pub(super) fn setting(name: &str) -> Result<String> {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Attachment {
+pub(crate) struct Attachment {
     name: String,
     mime: String,
     data: String,
@@ -52,7 +52,7 @@ impl Attachment {
         }
         Ok(())
     }
-    pub(super) async fn evidence(&self) -> Result<Value> {
+    pub(crate) async fn image(&self, folder: &'static str) -> Result<Value> {
         self.validate()?;
         if !self.mime.starts_with("image/") {
             return Err(BAD_FILE);
@@ -61,7 +61,7 @@ impl Attachment {
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|_| DOWN)?;
-        self.store(&client, "hani-studi/evidence").await
+        self.store(&client, folder).await
     }
     async fn store(&self, client: &Client, folder: &'static str) -> Result<Value> {
         let cloud = setting("CLOUDINARY_CLOUD_NAME")?;

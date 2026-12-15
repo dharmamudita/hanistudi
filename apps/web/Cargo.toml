@@ -8,6 +8,10 @@ publish = false
 name = "health"
 path = "api/v1/health.rs"
 
+[[bin]]
+name = "chat"
+path = "api/v1/chat.rs"
+
 [dependencies]
 hani-api = { path = "../api" }
 tokio = { version = "1", features = ["macros","rt-multi-thread"] }

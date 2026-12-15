@@ -1,4 +1,4 @@
-mod generate;
+pub(super) mod generate;
 pub(crate) mod grading;
 mod scoring;
 use super::{config, limit, token, Config, Failure, Result, INVALID};
@@ -46,7 +46,7 @@ async fn student(headers: &HeaderMap) -> Result<(&'static Config, String)> {
     }
     Ok((cfg, id))
 }
-async fn actor(headers: &HeaderMap) -> Result<(&'static Config, String, bool)> {
+pub(super) async fn actor(headers: &HeaderMap) -> Result<(&'static Config, String, bool)> {
     let session = token(headers).ok_or(INVALID)?;
     let cfg = config()?;
     let (id, role): (String, String) = sqlx::query_as(
@@ -78,7 +78,7 @@ struct Exercise {
     file: Option<generate::Attachment>,
     request: String,
 }
-fn uuid(s: &str) -> bool {
+pub(super) fn uuid(s: &str) -> bool {
     s.len() == 36
         && s.bytes().enumerate().all(|(i, b)| {
             if matches!(i, 8 | 13 | 18 | 23) {
@@ -180,7 +180,7 @@ async fn evidence(
     if !ready.ok_or(MISSING)? {
         return Err(CONFLICT);
     }
-    let urls = file.evidence().await?;
+    let urls = file.image("hani-studi/evidence").await?;
     let update=sqlx::query("update public.submissions set evidence_urls=$3,updated_at=now() where task_id=$1::uuid and user_id=$2::uuid and status='PENDING_GRADING' and grading_started_at is null and evidence_urls='[]'")
  .bind(id).bind(user).bind(urls).persistent(false).execute(&mut *tx).await?;
     if update.rows_affected() != 1 {

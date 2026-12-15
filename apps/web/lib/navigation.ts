@@ -20,5 +20,6 @@ export const adminPages = [
   { slug: "dashboard", title: "Ringkasan", icon: LayoutDashboard },
   { slug: "users", title: "Pengguna", icon: Users },
   { slug: "tasks", title: "Tugas", icon: ClipboardList },
+  { slug: "chat", title: "Pesan", icon: MessageCircle },
   settings,
 ];

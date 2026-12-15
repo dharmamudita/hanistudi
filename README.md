@@ -1,4 +1,4 @@
-﻿# Hani Studi · Autentikasi, dashboard dan latihan
+﻿# Hani Studi · Autentikasi, dashboard, latihan dan pesan
 
 Belajar dengan tenang, bertumbuh setiap hari.
 
@@ -9,6 +9,12 @@ Masuk dengan akun yang sudah dibuat. Akses dashboard memerlukan sesi aktif. Baca
 Buka /tasks/new setelah masuk sebagai pengguna. Siapkan GEMINI_MODEL, GEMINI_API_KEY dan ketiga variabel CLOUDINARY di server. Jalankan migrasi sebelum membuat tugas. Waktu 120 menit dimulai saat soal siap. Draf disimpan ke database. Foto bukti opsional bisa diunggah setelah pengumpulan. Setelah pengumpulan, pilih **Nilai sekarang** atau unggah foto. Tanpa tindakan, penilaian otomatis dimulai setelah tiga menit. Nilai dan pembahasan tersedia di Histori. Pengelola membuka Tugas untuk memeriksa hasil atau mengulangi penilaian yang gagal.
 
 Jalankan migrasi kelima sebelum memperbarui backend. Proses Rust lokal memeriksa antrean setiap 20 detik, termasuk saat browser tertutup. Gunakan HANI_GRADING_WORKER=off untuk mematikannya. Di Vercel, halaman hasil juga memicu penilaian yang sudah waktunya. Untuk memproses antrean saat semua browser tertutup, jalankan proses Rust secara terpisah dengan database yang sama.
+
+## Pesan
+
+Buka /chat sebagai pengguna atau /admin/chat sebagai pengelola. Jalankan migrasi keenam. Isi SUPABASE_URL dan SUPABASE_ANON_KEY dengan URL proyek dan kunci publishable atau anon di .env lalu mulai ulang Rust. Tanpa kunci publik atau saat koneksi Realtime terputus, percakapan diperbarui secara berkala.
+
+Jalankan `node --test tests/dashboard.mjs` dengan HANI_TEST_CHAT=1 untuk uji API atau HANI_CHAT_BROWSER=1 untuk dua sesi Chrome. Pengujian browser memerlukan build web dan Rust terbaru. Untuk menguji Realtime juga, sertakan HANI_LIVE_CHAT=1 dan jalankan `node --env-file=.env --test tests/dashboard.mjs`. Akun dan pesan disimpan di PGlite sementara. Hanya sinyal kosong pada kanal acak yang dikirim ke proyek Supabase.
 
 ## Menjalankan aplikasi
 

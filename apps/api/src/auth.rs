@@ -1,3 +1,4 @@
+mod chat;
 mod settings;
 pub(crate) mod tasks;
 use argon2::{Argon2, PasswordHash, PasswordVerifier};
@@ -113,6 +114,7 @@ pub fn routes() -> Router {
         .route("/api/v1/users/me/password", patch(settings::password))
         .layer(DefaultBodyLimit::max(2048))
         .merge(tasks::routes())
+        .merge(chat::routes())
         .layer(middleware::from_fn(guard))
 }
 

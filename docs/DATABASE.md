@@ -1,6 +1,6 @@
 # Supabase PostgreSQL
 
-Tiga migrasi telah diterapkan pada proyek Supabase yang ditunjuk .env. Seluruh tabel aplikasi memakai RLS. Hak akses langsung anon dan authenticated dicabut. Akses data aplikasi melalui backend Rust dengan pemeriksaan sesi, role, dan kepemilikan. Akses Supabase Realtime masih memerlukan rancangan otorisasi tersendiri.
+Enam migrasi telah diterapkan pada proyek Supabase yang ditunjuk .env. Seluruh tabel aplikasi memakai RLS. Hak akses langsung anon dan authenticated dicabut. Akses data aplikasi melalui backend Rust dengan pemeriksaan sesi, role, dan kepemilikan. Sinyal Supabase Realtime hanya memicu pembacaan ulang. Isi pesan dan identitas pengguna tetap diakses melalui API.
 
 | Kelompok | Tabel |
 | --- | --- |
@@ -22,4 +22,4 @@ NPM bertipe teks dan unik. Jawaban draf disiapkan melalui submissions. Relasi ga
 
 DATABASE_URL lokal memakai koneksi langsung untuk migrasi. Untuk runtime serverless gunakan URL pooler transaksi dari panel Connect Supabase. SQLx memakai maksimum dua koneksi per pool, waktu tunggu lima detik, verifikasi TLS untuk Supabase, dan cache statement dimatikan.
 
-SUPABASE_ANON_KEY belum digunakan dan boleh kosong. SUPABASE_SERVICE_ROLE_KEY hanya untuk backend. Kunci ini tidak boleh dipakai sebagai pengganti anon key. SESSION_SECRET digunakan untuk digest sesi. GEMINI_MODEL ditetapkan ke gemini-3.1-flash-lite setelah pengujian pembuatan soal. Lampiran menggunakan Cloudinary dengan akses authenticated.
+SUPABASE_ANON_KEY menerima kunci publishable atau anon untuk Realtime. Jika kosong, chat memakai sinkronisasi berkala. SUPABASE_SERVICE_ROLE_KEY hanya untuk backend. Kunci ini tidak boleh dipakai sebagai pengganti anon key. SESSION_SECRET digunakan untuk digest sesi. GEMINI_MODEL ditetapkan ke gemini-3.1-flash-lite setelah pengujian pembuatan soal. Lampiran menggunakan Cloudinary dengan akses authenticated.

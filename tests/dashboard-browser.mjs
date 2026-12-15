@@ -4,7 +4,13 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { chromium } from "playwright";
 import { randomBytes } from "node:crypto";
 
-export async function testBrowser(host, userPassword, adminPassword, db) {
+export async function testBrowser(
+  host,
+  userPassword,
+  adminPassword,
+  db,
+  liveDB,
+) {
   const baseURL = "http://127.0.0.1:3287";
   const web = spawn(
     process.execPath,
@@ -39,6 +45,18 @@ export async function testBrowser(host, userPassword, adminPassword, db) {
     browser = await chromium.launch({
       channel: process.env.BROWSER_CHANNEL || "chrome",
     });
+    if (process.env.HANI_CHAT_BROWSER === "1") {
+      const { chatBrowser } = await import("./chat-browser.mjs");
+      await chatBrowser(
+        browser,
+        baseURL,
+        host,
+        userPassword,
+        adminPassword,
+        liveDB,
+      );
+      return;
+    }
     let submittedId;
     for (const admin of [false, true]) {
       const page = await browser.newPage({ baseURL, reducedMotion: "reduce" });

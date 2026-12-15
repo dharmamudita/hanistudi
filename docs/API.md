@@ -18,6 +18,15 @@ Router Rust berada di `apps/api/src`. Server lokal membaca .env dari akar dan me
 | GET | /api/v1/tasks/{id}/evaluation | Lihat jawaban dan hasil sebagai pemilik atau admin |
 | POST | /api/v1/tasks/{id}/evaluation | Mulai penilaian atau ulangi pemeriksaan sebagai admin |
 | POST | /api/v1/tasks/{id}/evidence | Lampirkan satu gambar setelah pengumpulan |
+| GET | /api/v1/chat | Badge, daftar pengguna atau riwayat percakapan |
+| POST | /api/v1/chat | Kirim pesan dengan request berupa UUID, text dan file opsional |
+| PATCH | /api/v1/chat | Perbarui waktu aktif atau tandai pesan dibaca |
+
+## Pesan
+
+Parameter view menerima badge, inbox atau thread. Inbox khusus admin mendukung q, unread dan page dengan 20 pengguna per halaman. Thread menampilkan 30 pesan terakhir. Gunakan before berisi UUID pesan paling awal untuk melihat halaman sebelumnya. Admin menyertakan student berupa UUID profil pengguna pada thread dan saat mengirim atau membaca pesan. Akun pengguna otomatis memakai identitas sesi sendiri.
+
+POST menerima hingga 4.000 karakter dan gambar JPG, PNG atau WebP maksimal 3 MiB dalam format lampiran yang sama dengan latihan. Gunakan request yang sama jika pengiriman perlu diulang. PATCH dengan objek kosong mengirim tanda aktif. PATCH dengan through berupa UUID pesan terakhir menandai pesan masuk sampai batas tersebut. Status online berdasarkan aktivitas dalam 65 detik terakhir.
 
 ## Latihan
 

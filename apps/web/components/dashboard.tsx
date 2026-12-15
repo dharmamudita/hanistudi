@@ -3,7 +3,6 @@ import Image from "next/image";
 import { notFound } from "next/navigation";
 import {
   ArrowRight,
-  MessageCircle,
   Users,
   CalendarDays,
   ClipboardList,
@@ -17,6 +16,7 @@ import { adminPages, userPages } from "@/lib/navigation";
 import type { Account } from "@/lib/session";
 import { Button } from "./ui/button";
 import { JakartaDate } from "./jakarta-date";
+import { Chat } from "./chat";
 import { Settings } from "./settings";
 
 import { Filters, Pagination, Activity, Week } from "./activity";
@@ -56,15 +56,8 @@ export function Dashboard({
       />
     );
   const props = { account, section, query };
+  if (section === "chat") return <Chat admin={admin} />;
   if (admin) return <Monitor {...props} />;
-  if (section === "chat")
-    return (
-      <section className={panel + " text-center p-12"}>
-        <MessageCircle className="mx-auto text-accent" />
-        <h1 className="font-bold text-2xl mt-4">Pesan</h1>
-        <p className="text-muted mt-2">Percakapan belum tersedia.</p>
-      </section>
-    );
   if (section !== "dashboard")
     return (
       <>
@@ -150,13 +143,6 @@ export function Dashboard({
         ))}
       </dl>
       <Week account={account} />
-      <Link
-        aria-label="Pesan"
-        className="fixed right-5 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] md:bottom-7 md:right-8 size-14 rounded-full bg-primary hover:bg-[#ff94c8] shadow-lg shadow-pink-200/50 grid place-items-center"
-        href="/chat"
-      >
-        <MessageCircle />
-      </Link>
     </>
   );
 }

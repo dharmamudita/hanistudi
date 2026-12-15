@@ -14,7 +14,16 @@ pub fn pool(url: &str) -> Result<PgPool, sqlx::Error> {
             .ssl_root_cert_from_pem(include_bytes!("../../../supabase/prod-ca-2021.crt").to_vec());
     }
     Ok(PgPoolOptions::new()
-        .max_connections(2)
+        // PGlite's test socket multiplexes all clients into a single SQL session.
+        .max_connections(
+            if options.get_host() == "127.0.0.1"
+                && std::env::var("HANI_TEST_PGLITE").as_deref() == Ok("1")
+            {
+                1
+            } else {
+                2
+            },
+        )
         .acquire_timeout(Duration::from_secs(5))
         .idle_timeout(Duration::from_secs(30))
         .connect_lazy_with(options))
