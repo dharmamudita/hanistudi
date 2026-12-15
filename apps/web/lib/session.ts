@@ -2,6 +2,22 @@ import "server-only";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 export type Account = {
+  avatar: string | null;
+  preferences: {
+    difficulty: string;
+    count: number;
+    target: number;
+    tasks: boolean;
+    grades: boolean;
+    messages: boolean;
+  };
+  config: {
+    max: number;
+    enabled: boolean;
+    instructions: string | null;
+    courses: string[];
+  };
+  notices: { id: string; title: string; message: string; type: string }[];
   name: string;
   identifier: string;
   program: string | null;
@@ -20,6 +36,14 @@ export type Account = {
     highest: number | null;
   };
   students: null | {
+    profile: null | {
+      npm: string;
+      total: number;
+      finished: number;
+      average: number | null;
+      last: string | null;
+      calendar: { day: string; state: number }[];
+    };
     selected: string | null;
     count: number;
     active: number;

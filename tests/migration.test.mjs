@@ -27,10 +27,11 @@ test("profiles enforces identity constraints and blocks public reads", async () 
     await db.exec(
       await readFile("supabase/migrations/20261216000600_chat.sql", "utf8"),
     );
+    await db.exec(await readFile("supabase/migrations/20261216000700_management.sql","utf8"));
     const auth = await db.query(
       "SELECT tablename FROM pg_tables WHERE schemaname='hani_internal' AND rowsecurity",
     );
-    assert.equal(auth.rows.length, 3);
+    assert.equal(auth.rows.length, 4);
     const { rows } = await db.query(`SELECT tablename FROM pg_tables
       WHERE schemaname = 'public' AND rowsecurity
       AND NOT has_table_privilege('anon', format('%I.%I',schemaname,tablename), 'SELECT,INSERT,UPDATE,DELETE')

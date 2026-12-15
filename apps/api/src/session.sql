@@ -1,6 +1,6 @@
 -- $1 session digest, $2 view, $3 search text, $4 status, $5 period, $6 page, $7 student, $8 minimum score, $9 maximum score.
 WITH actor AS (
-  SELECT p.id,p.full_name,p.study_program,p.role,c.identifier
+  SELECT p.id,p.full_name,p.study_program,p.role,c.identifier,p.avatar_url,p.preferences
   FROM hani_internal.sessions s
   JOIN public.profiles p ON p.id=s.profile_id AND p.is_active
   JOIN hani_internal.credentials c ON c.profile_id=p.id
@@ -20,7 +20,7 @@ WITH actor AS (
   ) score ON true
 ), counts AS (
   SELECT submitted_day AS day,count(*) AS n FROM visible
-  WHERE submitted_day IS NOT NULL GROUP BY submitted_day
+  WHERE submitted_day IS NOT NULL AND ($7='' OR user_id::text=$7) GROUP BY submitted_day
 ), streaks AS (
   SELECT day,day + (row_number() OVER (ORDER BY day DESC))::int AS series FROM counts
 ), matches AS (
@@ -29,6 +29,8 @@ WITH actor AS (
   WHERE ($2<>'history' OR submitted_at IS NOT NULL)
   AND ($7='' OR (v.user_id::text=$7 AND EXISTS (SELECT 1 FROM actor WHERE role='ADMIN')))
   AND ($4='' OR v.status=$4)
+  AND ($10='' OR (case when $2='history' then submitted_day else created_day end)::text >= $10)
+  AND ($11='' OR (case when $2='history' then submitted_day else created_day end)::text <= $11)
   AND ($8::int IS NULL OR v.final_score >= $8)
   AND ($9::int IS NULL OR v.final_score <= $9)
   AND ($3='' OR strpos(lower(concat_ws(' ',course_name,topic,full_name,npm)),lower($3))>0)
@@ -52,6 +54,10 @@ WITH actor AS (
   SELECT total,least($6::bigint,greatest(1,(total+9)/10)) AS page FROM results
 )
 SELECT jsonb_build_object(
+ 'avatar',a.avatar_url,'preferences',a.preferences,
+ 'config',(select jsonb_build_object('max',max_questions,'courses',courses,'enabled',generation_enabled,'instructions',case when a.role='ADMIN' then instructions end) from hani_internal.study_config),
+ 'notices',(select coalesce(jsonb_agg(n order by n.created_at desc),'[]') from
+ (select id,title,message,type,created_at from public.notifications where user_id=a.id and not is_read and type in ('tasks','grades') order by created_at desc limit 10) n),
  'name',a.full_name,'identifier',a.identifier,'role',a.role,'program',a.study_program,
  'page',r.page,'matches',r.total,
  'stats',(SELECT jsonb_build_object(
@@ -66,6 +72,13 @@ SELECT jsonb_build_object(
     WHERE day>=d.day-1 ORDER BY day DESC LIMIT 1)),
  'students',CASE WHEN a.role='ADMIN' THEN jsonb_build_object(
     'selected',(SELECT full_name FROM people WHERE id::text=$7),
+    'profile',(select jsonb_build_object('npm',p.npm,'total',count(v.id),'finished',count(v.submitted_at),
+      'average',round(avg(v.final_score),1),'last',max(coalesce(v.submitted_at,v.started_at,v.created_at)),
+      'calendar',(select jsonb_agg(jsonb_build_object('day',d.day-i,'state',coalesce((
+        select max(case when t.submitted_day=d.day-i then 3 when t.status='IN_PROGRESS' then 2 when t.status='NOT_STARTED' then 1 else 0 end)
+        from visible t where t.user_id=p.id and (t.created_day=d.day-i or t.submitted_day=d.day-i)),0)) order by i desc)
+        from generate_series(0,27) i))
+      from people p left join visible v on v.user_id=p.id where p.id::text=$7 group by p.id,p.npm),
     'count',(SELECT count(*) FROM people),
     'active',(SELECT count(*) FROM people WHERE login_day=d.day),
     'list',(SELECT coalesce(jsonb_agg(item ORDER BY last_login DESC NULLS LAST,id),'[]') FROM (

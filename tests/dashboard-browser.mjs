@@ -133,6 +133,20 @@ export async function testBrowser(
       }
       await page.getByRole("link", { name: "Pengaturan" }).click();
       await page.getByText("Profil saya").waitFor();
+      assert.equal(await page.locator("a[href$='/chat']").count(), 0);
+      if (!admin) {
+        await page.getByLabel("Target tugas per 7 hari").fill("6");
+        await page
+          .locator('select[name="count"]')
+          .selectOption("10");
+        await page.getByRole("button", { name: "Simpan preferensi" }).click();
+        await page.getByText("Perubahan tersimpan.").waitFor();
+        await page.reload();
+        assert.equal(
+          await page.getByLabel("Target tugas per 7 hari").inputValue(),
+          "6",
+        );
+      }
       await responsive(admin ? "admin-settings" : "settings");
       await page.getByLabel("Nama lengkap").fill("Profil Uji");
       if (!admin)
@@ -161,6 +175,10 @@ export async function testBrowser(
         await login(replacement);
         await page.goto("/tasks");
         await page.getByRole("link", { name: "Buat tugas" }).click();
+        assert.equal(
+          await page.locator("input[name=count]:checked").inputValue(),
+          "10",
+        );
         await page.getByLabel("Mata kuliah").fill("Uji");
         await page.getByLabel("Topik atau subbab").fill("Uji");
         await page.getByRole("button", { name: "Buat latihan soal" }).click();

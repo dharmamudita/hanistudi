@@ -6,7 +6,7 @@ export default async function Page() {
   const account = await requireAccount(false, new URLSearchParams());
   return (
     <Shell name={account.name} admin={false}>
-      <CreateTask />
+      <CreateTask preferences={account.preferences} config={account.config} />
     </Shell>
   );
 }

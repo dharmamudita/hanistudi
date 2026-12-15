@@ -117,8 +117,20 @@ async fn create(headers: HeaderMap, Json(input): Json<Exercise>) -> Result<Json<
     if let Some(id) = existing {
         return Ok(Json(json!({"id":id})));
     }
+    let (max, enabled, instructions): (i32, bool, String) = sqlx::query_as(
+        "select max_questions,generation_enabled,instructions from hani_internal.study_config",
+    )
+    .persistent(false)
+    .fetch_one(&cfg.db)
+    .await?;
+    if !enabled {
+        return Err(Failure(StatusCode::LOCKED));
+    }
+    if input.count > max {
+        return Err(INVALID_INPUT);
+    }
     limit(cfg, &cfg.digest(&format!("generate:{user}")), 8).await?;
-    let (questions, urls) = generate::generate(&input).await?;
+    let (questions, urls) = generate::generate(&input, &instructions).await?;
     let (_, owner) = student(&headers).await?;
     if owner != user {
         return Err(INVALID);

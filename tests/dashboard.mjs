@@ -154,6 +154,88 @@ test(
         assert.equal(result.status, 200);
         return result.json();
       };
+      if (process.env.HANI_TEST_MANAGE === "1") {
+        const manage = async (cookie, body) =>
+          (
+            await fetch(origin + "manage", {
+              method: "POST",
+              headers: {
+                cookie,
+                "Content-Type": "application/json",
+                "X-Hani-Request": "1",
+              },
+              body: JSON.stringify(body),
+            })
+          ).status;
+        const data = {
+          action: "account",
+          name: "Uji kelola",
+          npm: "7777",
+          enabled: true,
+          password: secret,
+        };
+        assert.equal(await manage(first, data), 403);
+        assert.equal(await manage(admin, data), 204);
+        assert.equal(await manage(admin, data), 409);
+        const person = (await me(admin, "view=users&q=7777")).students.list[0];
+        const credentials = { identifier: "7777", password: secret };
+        const login = await send("auth/login", "", credentials);
+        assert.equal(login.status, 200);
+        const session = login.headers.get("set-cookie").split(";")[0];
+        assert.equal(
+          await manage(admin, {
+            ...data,
+            id: person.id,
+            npm: "7778",
+            enabled: false,
+            password: undefined,
+          }),
+          204,
+        );
+        assert.equal((await send("auth/me", session)).status, 401);
+        assert.equal(
+          (await send("auth/login", "", { ...credentials, identifier: "7778" }))
+            .status,
+          401,
+        );
+        assert.equal(
+          await manage(admin, { ...data, id: person.id, npm: "7778" }),
+          204,
+        );
+        assert.equal(
+          (await send("auth/login", "", { ...credentials, identifier: "7778" }))
+            .status,
+          200,
+        );
+        const prefs = {
+          action: "preferences",
+          difficulty: "HARD",
+          count: 10,
+          target: 4,
+          tasks: true,
+          grades: false,
+          messages: false,
+        };
+        assert.equal(await manage(first, prefs), 204);
+        assert.equal((await me(first)).preferences.target, 4);
+        const system = {
+          action: "system",
+          max: 5,
+          enabled: false,
+          courses: ["Biologi"],
+          instructions: "Soal singkat",
+        };
+        assert.equal(await manage(first, system), 403);
+        assert.equal(await manage(admin, system), 204);
+        assert.equal((await me(first)).config.max, 5);
+        assert.equal(await manage(first, prefs), 422);
+        assert.equal(
+          (await me(admin, "view=tasks&student=" + person.id)).students.profile
+            .total,
+          0,
+        );
+        return;
+      }
       const account = await me(first, "view=history&page=2");
       if (process.env.HANI_API_EXERCISE_ONLY === "1") {
         await exercises(db, origin, first, admin);

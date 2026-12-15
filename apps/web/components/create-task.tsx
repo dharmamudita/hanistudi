@@ -31,7 +31,13 @@ async function encode(file: File) {
     reader.readAsDataURL(file);
   });
 }
-export function CreateTask() {
+export function CreateTask({
+  preferences,
+  config,
+}: {
+  preferences: { count: number; difficulty: string };
+  config: { max: number; courses: string[]; enabled: boolean };
+}) {
   const [busy, setBusy] = useState(false);
   const [file, setFile] = useState<File>();
   const [error, setError] = useState("");
@@ -108,6 +114,14 @@ export function CreateTask() {
       <p className="text-sm text-muted mb-7">
         Gunakan catatan kuliahmu untuk menyusun soal bersama Gemini.
       </p>
+      {!config.enabled && (
+        <p role="status">Pembuatan latihan sedang dijeda oleh pengelola.</p>
+      )}
+      <datalist id="courses">
+        {config.courses.map((c) => (
+          <option key={c} value={c} />
+        ))}
+      </datalist>
       <form
         onSubmit={submit}
         method="post"
@@ -127,6 +141,7 @@ export function CreateTask() {
             <Input
               required
               name="course"
+              list="courses"
               maxLength={200}
               placeholder="Contoh: Akuntansi Syariah"
               className="mt-2 px-4 h-12 font-normal"
@@ -199,7 +214,7 @@ export function CreateTask() {
             Tingkat kesulitan
             <select
               name="difficulty"
-              defaultValue="MIXED"
+              defaultValue={preferences.difficulty}
               className="block mt-2 h-12 rounded-xl w-full px-3 border border-border font-normal bg-white"
             >
               <option value="EASY">Mudah</option>
@@ -211,20 +226,24 @@ export function CreateTask() {
           <fieldset>
             <legend className="text-sm font-semibold">Jumlah soal</legend>
             <div className="grid grid-cols-4 gap-2 mt-2">
-              {[5, 10, 15, 20].map((n) => (
-                <label key={n} className="cursor-pointer">
-                  <input
-                    type="radio"
-                    name="count"
-                    value={n}
-                    defaultChecked={n === 5}
-                    className="sr-only peer"
-                  />
-                  <span className="block text-sm font-semibold border text-center p-3 border-border rounded-xl peer-focus-visible:ring-2 ring-primary peer-checked:bg-soft peer-checked:border-primary peer-checked:text-accent">
-                    {n}
-                  </span>
-                </label>
-              ))}
+              {[5, 10, 15, 20]
+                .filter((n) => n <= config.max)
+                .map((n) => (
+                  <label key={n} className="cursor-pointer">
+                    <input
+                      type="radio"
+                      name="count"
+                      value={n}
+                      defaultChecked={
+                        n === Math.min(preferences.count, config.max)
+                      }
+                      className="sr-only peer"
+                    />
+                    <span className="block text-sm font-semibold border text-center p-3 border-border rounded-xl peer-focus-visible:ring-2 ring-primary peer-checked:bg-soft peer-checked:border-primary peer-checked:text-accent">
+                      {n}
+                    </span>
+                  </label>
+                ))}
             </div>
           </fieldset>
           <div className="bg-pale p-4 rounded-xl flex gap-3 text-sm leading-relaxed">
@@ -243,7 +262,12 @@ export function CreateTask() {
               {error}
             </p>
           )}
-          <Button type="submit" className="w-full" aria-busy={busy}>
+          <Button
+            type="submit"
+            disabled={!config.enabled}
+            className="w-full"
+            aria-busy={busy}
+          >
             {busy ? (
               <>
                 <LoaderCircle className="animate-spin" />

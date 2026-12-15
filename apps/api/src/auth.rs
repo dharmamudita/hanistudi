@@ -1,4 +1,5 @@
 mod chat;
+mod manage;
 mod settings;
 pub(crate) mod tasks;
 use argon2::{Argon2, PasswordHash, PasswordVerifier};
@@ -115,6 +116,7 @@ pub fn routes() -> Router {
         .layer(DefaultBodyLimit::max(2048))
         .merge(tasks::routes())
         .merge(chat::routes())
+        .merge(manage::routes())
         .layer(middleware::from_fn(guard))
 }
 
@@ -224,6 +226,8 @@ struct Filters {
     status: String,
     min: Option<i32>,
     max: Option<i32>,
+    from: String,
+    until: String,
     days: i32,
     page: u32,
 }
@@ -234,6 +238,9 @@ async fn me(headers: HeaderMap, Query(filters): Query<Filters>) -> Result<Json<V
     if filters.q.chars().count() > 100
         || filters.min.is_some_and(|n| !(0..=100).contains(&n))
         || filters.max.is_some_and(|n| !(0..=100).contains(&n))
+        || [&filters.from, &filters.until].iter().any(|s| {
+            !s.is_empty() && (s.len() != 10 || !s.bytes().all(|b| b.is_ascii_digit() || b == b'-'))
+        })
         || filters.student.len() > 36
         || filters.status.len() > 32
         || filters.view.len() > 16
@@ -252,6 +259,8 @@ async fn me(headers: HeaderMap, Query(filters): Query<Filters>) -> Result<Json<V
         .bind(filters.student)
         .bind(filters.min)
         .bind(filters.max)
+        .bind(filters.from)
+        .bind(filters.until)
         .persistent(false)
         .fetch_optional(&cfg.db)
         .await?

@@ -22,6 +22,8 @@ Router Rust berada di `apps/api/src`. Server lokal membaca .env dari akar dan me
 | POST | /api/v1/chat | Kirim pesan dengan request berupa UUID, text dan file opsional |
 | PATCH | /api/v1/chat | Perbarui waktu aktif atau tandai pesan dibaca |
 
+POST /api/v1/manage menerima action avatar, preferences, notices, account, system atau note. Pengelolaan akun, konfigurasi latihan dan catatan tugas memerlukan sesi admin. Migrasi ketujuh menambahkan preferensi profil, konfigurasi latihan, catatan admin dan pemberitahuan tugas.
+
 ## Pesan
 
 Parameter view menerima badge, inbox atau thread. Inbox khusus admin mendukung q, unread dan page dengan 20 pengguna per halaman. Thread menampilkan 30 pesan terakhir. Gunakan before berisi UUID pesan paling awal untuk melihat halaman sebelumnya. Admin menyertakan student berupa UUID profil pengguna pada thread dan saat mengirim atau membaca pesan. Akun pengguna otomatis memakai identitas sesi sendiri.

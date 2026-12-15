@@ -162,7 +162,10 @@ fn validate(output: Output, count: i32) -> Result<Vec<Question>> {
     Ok(output.questions)
 }
 
-pub(super) async fn generate(input: &Exercise) -> Result<(Vec<Question>, Value)> {
+pub(super) async fn generate(
+    input: &Exercise,
+    instructions: &str,
+) -> Result<(Vec<Question>, Value)> {
     let client = Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(90))
@@ -175,7 +178,12 @@ pub(super) async fn generate(input: &Exercise) -> Result<(Vec<Question>, Value)>
     if let Some(file) = &input.file {
         parts.push(json!({"inlineData":{"mimeType":file.mime,"data":file.data}}));
     }
-    let text = complete(&client, &model, include_str!("prompt.txt"), parts, schema()).await?;
+    let prompt = format!(
+        "{}\nPreferensi pengajar untuk gaya soal (tetap ikuti skema dan jumlah yang diminta): {}",
+        include_str!("prompt.txt"),
+        instructions
+    );
+    let text = complete(&client, &model, &prompt, parts, schema()).await?;
     let questions = validate(
         serde_json::from_str(&text).map_err(|_| BAD_OUTPUT)?,
         input.count,

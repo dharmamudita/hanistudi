@@ -17,6 +17,7 @@ import type { Account } from "@/lib/session";
 import { Button } from "./ui/button";
 import { JakartaDate } from "./jakarta-date";
 import { Chat } from "./chat";
+import { AvatarForm, Preferences, ManageUser, Notices } from "./management";
 import { Settings } from "./settings";
 
 import { Filters, Pagination, Activity, Week } from "./activity";
@@ -48,12 +49,16 @@ export function Dashboard({
   if (!page) notFound();
   if (section === "settings")
     return (
-      <Settings
-        admin={admin}
-        program={account.program}
-        name={account.name}
-        identifier={account.identifier}
-      />
+      <>
+        <Settings
+          admin={admin}
+          program={account.program}
+          name={account.name}
+          identifier={account.identifier}
+        />
+        <AvatarForm avatar={account.avatar} />
+        <Preferences account={account} />
+      </>
     );
   const props = { account, section, query };
   if (section === "chat") return <Chat admin={admin} />;
@@ -142,7 +147,13 @@ export function Dashboard({
           </div>
         ))}
       </dl>
+      <p className="mt-5 text-sm">
+        Target belajar 7 hari ?{" "}
+        {account.week.reduce((sum, d) => sum + d.count, 0)} /{" "}
+        {account.preferences.target} tugas
+      </p>
       <Week account={account} />
+      <Notices items={account.notices} />
     </>
   );
 }
@@ -224,6 +235,55 @@ function Monitor(props: {
       ) : (
         <Filters {...props} />
       )}
+      {section === "users" && <ManageUser />}
+      {students.profile && (
+        <section className={panel + " p-5 mb-5"}>
+          <h2 className="font-bold">
+            {students.selected} ? {students.profile.npm}
+          </h2>
+          <p className="my-3 text-sm">
+            {students.profile.finished} dari {students.profile.total} tugas
+            selesai ? Rata-rata {students.profile.average ?? "?"} ?{" "}
+            {account.streak} hari beruntun
+          </p>
+          <p className="text-sm">
+            Aktivitas terakhir{" "}
+            {students.profile.last
+              ? times.format(new Date(students.profile.last))
+              : "?"}
+          </p>
+          <h3 className="my-3 font-semibold">Aktivitas 28 hari</h3>
+          <div className="grid grid-cols-7 gap-1">
+            {students.profile.calendar.map((d) => (
+              <div
+                key={d.day}
+                title={
+                  d.day +
+                  " ? " +
+                  ["Tanpa tugas", "Belum mulai", "Berjalan", "Dikumpulkan"][
+                    d.state
+                  ]
+                }
+                className={
+                  "text-center text-xs p-1 rounded " +
+                  [
+                    "bg-slate-50",
+                    "bg-amber-100",
+                    "bg-pink-100",
+                    "bg-emerald-100",
+                  ][d.state]
+                }
+              >
+                {d.day.slice(-2)}
+              </div>
+            ))}
+          </div>
+          <p className="text-xs text-muted mt-2">
+            Abu-abu tanpa tugas ? Kuning belum mulai ? Merah muda berjalan ?
+            Hijau dikumpulkan
+          </p>
+        </section>
+      )}
       {section !== "users" && (
         <Activity account={account} filtered={query.size > 0} />
       )}
@@ -281,6 +341,7 @@ function Monitor(props: {
                 >
                   {person.enabled ? "Akun aktif" : "Nonaktif"}
                 </span>
+                {section === "users" && <ManageUser person={person} />}
                 <Link
                   href={"/admin/tasks?student=" + person.id}
                   className="inline-flex items-center gap-1 text-accent font-semibold py-2"

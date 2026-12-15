@@ -12,6 +12,10 @@ path = "api/v1/health.rs"
 name = "chat"
 path = "api/v1/chat.rs"
 
+[[bin]]
+name = "manage"
+path = "api/v1/manage.rs"
+
 [dependencies]
 hani-api = { path = "../api" }
 tokio = { version = "1", features = ["macros","rt-multi-thread"] }

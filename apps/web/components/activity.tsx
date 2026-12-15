@@ -104,6 +104,18 @@ export function Filters(props: ListProps) {
             ))}
           </div>
         )}
+        {!users &&
+          ["from", "until"].map((k) => (
+            <label className="text-xs text-muted" key={k}>
+              {k === "from" ? "Mulai tanggal" : "Sampai tanggal"}
+              <input
+                type="date"
+                className={control}
+                name={k}
+                defaultValue={query.get(k) ?? ""}
+              />
+            </label>
+          ))}
         <Button type="submit" className="h-11">
           Terapkan
         </Button>
@@ -116,8 +128,8 @@ export function Filters(props: ListProps) {
               ? " · Tanggal pengumpulan"
               : " · Tanggal dibuat")}
         </span>
-        {["q", "status", "days", "student", "min", "max"].some((k) =>
-          query.has(k),
+        {["q", "status", "days", "student", "min", "max", "from", "until"].some(
+          (k) => query.has(k),
         ) && (
           <Link className="font-semibold text-accent" href={route(props)}>
             Hapus filter

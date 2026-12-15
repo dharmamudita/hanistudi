@@ -11,7 +11,7 @@ pub(super) async fn detail(headers: HeaderMap, Path(id): Path<String>) -> Result
         return Err(MISSING);
     }
     let data:Value=sqlx::query_scalar(
- "SELECT jsonb_build_object('course',t.course_name,'topic',t.topic,'student',p.full_name,
+ "SELECT jsonb_build_object('course',t.course_name,'topic',t.topic,'student',p.full_name,'note',t.admin_note,
  'submitted',s.submitted_at,'started',t.started_at,'status',s.status,'photo',s.evidence_urls->>0,
  'running',coalesce(s.grading_started_at>now()-interval '3 minutes',false),
  'wait',greatest(0,ceil(extract(epoch from (s.submitted_at+interval '3 minutes'-now())))),

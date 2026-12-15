@@ -1,4 +1,5 @@
 "use client";
+import { TaskNote } from "./management";
 import Link from "next/link";
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -8,6 +9,7 @@ import { Evidence } from "./evidence";
 import { statuses } from "@/lib/filters";
 
 type Report = {
+  note: string | null;
   course: string;
   topic: string;
   student: string;
@@ -233,6 +235,16 @@ export function Evaluation({
                 alt="Foto bukti pengerjaan"
               />
             </details>
+          )}
+          {admin ? (
+            <TaskNote id={id} note={data.note} />
+          ) : (
+            data.note && (
+              <section className={panel}>
+                <h2 className="font-bold">Catatan pengelola</h2>
+                <p className="whitespace-pre-wrap">{data.note}</p>
+              </section>
+            )
           )}
           <h2 className="text-xl font-bold">Rincian jawaban</h2>
           {data.questions.map((q, i) => {

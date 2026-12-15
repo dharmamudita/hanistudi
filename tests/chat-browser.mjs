@@ -87,7 +87,13 @@ export async function chatBrowser(
         await p.screenshot({ path: "test-results/" + name + width + ".png" });
     }
   };
-  await admin.getByRole("link", { name: "Pesan" }).click();
+  for (const p of [user, admin]) {
+    await p.getByRole("link", { name: "Buka percakapan" }).waitFor();
+    assert.equal(await p.getByRole("navigation").getByRole("link").count(), 4);
+    assert.equal(await p.locator("nav a[href$='/chat']").count(), 0);
+    assert.equal(await p.locator("a[href$='/chat']").count(), 1);
+  }
+  await admin.getByRole("link", { name: "Buka percakapan" }).click();
   await admin.getByLabel("Cari pengguna").fill("0001");
   await admin.getByRole("button", { name: /0001/ }).click();
   await admin.getByLabel("Tulis pesan").fill("Selamat belajar");

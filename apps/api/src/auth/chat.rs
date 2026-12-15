@@ -117,6 +117,18 @@ async fn load(headers: HeaderMap, Query(f): Query<Filter>) -> Result<Json<Value>
  (($2 and m.sender_id=c.user_id) or (not $2 and c.user_id=$1::uuid and m.sender_id<>c.user_id))")
  .bind(&user).bind(admin).persistent(false).fetch_one(&cfg.db).await?;
     data["unread"] = json!(count);
+    if !admin && f.view == "badge" && count > 0 {
+        let enabled: bool = sqlx::query_scalar(
+            "select (preferences->>'messages')::boolean from public.profiles where id=$1::uuid",
+        )
+        .bind(&user)
+        .persistent(false)
+        .fetch_one(&cfg.db)
+        .await?;
+        if !enabled {
+            data["unread"] = json!(0)
+        }
+    }
     data["live"] = json!(subscription(cfg, if admin { "admin" } else { &user }));
     Ok(Json(data))
 }

@@ -10,4 +10,4 @@
 - Sesi berakhir 12 jam sejak masuk. Masuk ulang untuk melanjutkan tugas yang masih aktif. Tenggat tugas tetap berjalan selama pengguna keluar.
 - Pengguna dapat membuat latihan melalui /tasks/new dan melanjutkan tugas dari /tasks.
 - Pengguna membuka /chat dan pengelola membuka /admin/chat. Riwayat percakapan disimpan di PostgreSQL.
-- Pengelolaan akun orang lain dari UI serta refresh sesi belum tersedia.
+- Admin mengelola akun melalui /admin/users. Perubahan NPM, reset kata sandi dan penonaktifan mencabut sesi pengguna. Tombol chat berada di kanan bawah beranda untuk kedua peran.

@@ -1,6 +1,6 @@
 # Supabase PostgreSQL
 
-Enam migrasi telah diterapkan pada proyek Supabase yang ditunjuk .env. Seluruh tabel aplikasi memakai RLS. Hak akses langsung anon dan authenticated dicabut. Akses data aplikasi melalui backend Rust dengan pemeriksaan sesi, role, dan kepemilikan. Sinyal Supabase Realtime hanya memicu pembacaan ulang. Isi pesan dan identitas pengguna tetap diakses melalui API.
+Tujuh migrasi telah diterapkan pada proyek Supabase yang ditunjuk .env. Seluruh tabel aplikasi memakai RLS. Hak akses langsung anon dan authenticated dicabut. Akses data aplikasi melalui backend Rust dengan pemeriksaan sesi, role, dan kepemilikan. Sinyal Supabase Realtime hanya memicu pembacaan ulang. Isi pesan dan identitas pengguna tetap diakses melalui API.
 
 | Kelompok | Tabel |
 | --- | --- |
