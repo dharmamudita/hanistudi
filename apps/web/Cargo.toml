@@ -5,58 +5,11 @@ edition = "2021"
 publish = false
 
 [[bin]]
-name = "health"
-path = "api/v1/health.rs"
-
-[[bin]]
-name = "chat"
-path = "api/v1/chat.rs"
-
-[[bin]]
-name = "manage"
-path = "api/v1/manage.rs"
+name = "api-router"
+path = "api/router.rs"
 
 [dependencies]
 hani-api = { path = "../api" }
 tokio = { version = "1", features = ["macros","rt-multi-thread"] }
 tower = "0.5"
 vercel_runtime = { version = "2.4.1", features = ["axum"] }
-[[bin]]
-name = "auth-login"
-path = "api/v1/auth/login.rs"
-
-[[bin]]
-name = "auth-admin-login"
-path = "api/v1/auth/admin/login.rs"
-
-[[bin]]
-name = "auth-logout"
-path = "api/v1/auth/logout.rs"
-
-[[bin]]
-name = "auth-me"
-path = "api/v1/auth/me.rs"
-
-[[bin]]
-name = "users-me"
-path = "api/v1/users/me.rs"
-
-[[bin]]
-name = "users-password"
-path = "api/v1/users/me/password.rs"
-
-[[bin]]
-name = "tasks"
-path = "api/v1/tasks.rs"
-
-[[bin]]
-name = "workspace"
-path = "api/v1/tasks/[id].rs"
-
-[[bin]]
-name = "task-evidence"
-path = "api/v1/tasks/[id]/evidence.rs"
-
-[[bin]]
-name = "task-evaluation"
-path = "api/v1/tasks/[id]/evaluation.rs"

@@ -48,7 +48,7 @@ Folder awal kosong. npm workspaces mengelola aplikasi web. Cargo workspace menge
 | apps/web/app/globals.css, components/ui | Token Tailwind, Button dan Input bergaya shadcn/ui, fokus, motion dan responsivitas |
 | apps/web/lib/navigation.ts | Daftar halaman, ikon dan deskripsi |
 | apps/web/public/studi.webp | Ilustrasi asli yang dibuat untuk halaman masuk |
-| apps/web/api/v1/health.rs | Adaptor Vercel untuk Axum |
+| apps/web/api/router.rs | Satu fungsi Vercel untuk seluruh API Axum |
 | apps/api/src | Router, pool SQLx, bin/local.rs dan bin/check_db.rs |
 | supabase/migrations | 10 tabel PRD dengan RLS dan riwayat migrasi |
 | tests | Pengujian HTTP, migrasi dan browser |
@@ -86,6 +86,6 @@ Untuk uji integrasi opsional yang memakai kuota penyedia, aktifkan HANI_TEST_GEM
 ## Target satu proyek Vercel
 
 1. Impor repositori dengan Root Directory **apps/web**, preset Next.js dan akses berkas di luar Root Directory aktif agar Cargo workspace, apps/api dan lockfile tersedia. Gunakan perintah build bawaan preset.
-2. Periksa [panduan runtime Rust Vercel](https://vercel.com/docs/functions/runtimes/rust). Manifest apps/web/Cargo.toml mendaftarkan health dan endpoint autentikasi sebagai binary. Adaptor Vercel memakai router bersama tanpa menjalankan server lokal. Rewrite port 4000 hanya aktif di luar Vercel.
+2. Manifest apps/web/Cargo.toml mendaftarkan satu binary `api-router`. Konfigurasi apps/web/vercel.json meneruskan `/api/v1/:path*` ke `/api/router`, mengikuti [contoh resmi Rust Axum](https://github.com/vercel/examples/tree/main/rust/axum). Router Axum menangani seluruh endpoint dengan pemeriksaan autentikasi yang sama. Jangan menambahkan satu file Rust per endpoint: setiap file di direktori api menjadi fungsi terpisah dan dapat melampaui batas 12 fungsi Hobby. Rewrite port 4000 hanya aktif di luar Vercel.
 3. Atur variabel lingkungan per target. Health tidak memerlukan kunci. Saat menghubungkan Supabase ikuti [panduan database](docs/DATABASE.md). Login memerlukan SESSION_SECRET dan DATABASE_URL. Lihat [API](docs/API.md) untuk konfigurasi panggilan internal.
 4. Pada Preview, periksa log build Next.js dan fungsi Rust. Pastikan /login dan /admin tampil, lalu uji GET /api/v1/health untuk HTTP 200 dan JSON status ok. Periksa bahwa fungsi ditemukan pada jalur tersebut. Build dan routing di cloud masih perlu diverifikasi sebelum produksi.
