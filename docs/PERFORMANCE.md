@@ -19,6 +19,14 @@ Header respons menunjukkan `sin1::iad1`, sedangkan host pooler database menunjuk
 
 Tidak ada cache lintas pengguna atau penghapusan pemeriksaan sesi/role. API tetap memakai cookie dan validasi database pada setiap permintaan.
 
+## Bingkai halaman dan tema
+
+Navigasi Hani Study kini berada pada layout bersama untuk halaman pengguna dan pengelola. Layout hanya berisi navigasi publik, tanpa data pribadi atau permintaan sesi tambahan. Setiap halaman tetap memeriksa akun, dan API tetap memeriksa izin secara mandiri. Halaman pengerjaan latihan mempertahankan tampilan fokus tersendiri.
+
+Loading dan error halaman berada di dalam bingkai tersebut sehingga navbar tetap terpasang saat isi berganti. `scrollbar-gutter: stable` mencegah pergeseran horizontal akibat panjang halaman. Penanda menu memakai perubahan warna CSS tanpa pustaka animasi pada navbar. Tes browser memeriksa identitas elemen header dan kestabilan geometrinya setelah navigasi pada lebar 390 dan 1280 piksel.
+
+Tema memakai pink pastel, rose untuk menu aktif, serta motif pita dari gambar referensi pengguna. Aset motif berukuran sekitar 26 KB; gambar referensi lainnya tidak dimuat oleh aplikasi.
+
 ## Verifikasi
 
 Jalankan `node --env-file=.env.vercel scripts/check-performance.mjs` untuk sembilan permintaan ringan yang sama setelah deployment. Skrip hanya memakai token dummy, tidak membuat akun atau tugas, dan tidak mencetak isi respons. Bandingkan beberapa sampel dengan mempertimbangkan cold start dan kondisi jaringan. Uji navigasi dengan akun aktif tetap diperlukan untuk pengukuran pengalaman pengguna lengkap.

@@ -1,4 +1,4 @@
-﻿# Hani Studi · Autentikasi, dashboard, latihan dan pesan
+# Hani Study · Autentikasi, dashboard, latihan dan pesan
 
 Belajar dengan tenang, bertumbuh setiap hari.
 

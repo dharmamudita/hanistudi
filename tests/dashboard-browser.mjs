@@ -109,6 +109,42 @@ export async function testBrowser(
         }
       }
       await responsive(admin ? "admin-overview" : "overview");
+      // Header DOM and geometry must survive short/long page transitions.
+      for (const width of [1280, 390]) {
+        await page.setViewportSize({ width, height: 860 });
+        await page.evaluate(() => {
+          window.__haniHeader = document.querySelector("[data-study-header]");
+        });
+        const before = await page.locator("[data-study-header]").boundingBox();
+        for (const title of [
+          admin ? "Pengguna" : "Tugas",
+          "Pengaturan",
+          admin ? "Ringkasan" : "Beranda",
+        ]) {
+          const link = page
+            .getByRole("navigation", { name: "Menu utama" })
+            .getByRole("link", { name: title, exact: true });
+          const destination = await link.getAttribute("href");
+          await link.click();
+          await page.waitForURL(new URL(destination, baseURL).href);
+          await page.locator("#study-content h1").waitFor();
+          assert.equal(
+            await page.evaluate(
+              () =>
+                window.__haniHeader ===
+                document.querySelector("[data-study-header]"),
+            ),
+            true,
+            "navigation must preserve the header DOM",
+          );
+          const after = await page.locator("[data-study-header]").boundingBox();
+          for (const key of ["x", "width", "height"])
+            assert.ok(
+              Math.abs(before[key] - after[key]) < 1,
+              `header ${key} shifted at ${width}px`,
+            );
+        }
+      }
       await page.goto(admin ? "/admin/users" : "/history");
       await page.getByLabel("Berikutnya").click();
       await page

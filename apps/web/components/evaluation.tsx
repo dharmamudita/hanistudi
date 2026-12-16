@@ -163,7 +163,7 @@ export function Evaluation({
             className="flex items-center gap-2 text-sm font-semibold"
           >
             <LoaderCircle size={18} className="animate-spin" />
-            Hani Studi AI sedang memeriksa jawaban…
+            Hani Study AI sedang memeriksa jawaban…
           </p>
         ) : (
           <>

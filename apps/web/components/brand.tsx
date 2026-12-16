@@ -1,7 +1,7 @@
 import { BookOpen, Heart } from "lucide-react";
 export function Brand() {
   return (
-    <div className="flex items-center gap-2.5 text-[24px] font-bold tracking-[-.055em]">
+    <div className="flex shrink-0 items-center gap-2 text-[23px] font-bold tracking-[-.055em] text-[#56243d]">
       <span aria-hidden className="relative text-[#eb539c]">
         <BookOpen size={38} strokeWidth={2.3} />
         <Heart
@@ -10,7 +10,7 @@ export function Brand() {
         />
       </span>
       <span>
-        Hani <span className="text-[#e64692]">Studi</span>
+        Hani <span className="text-[#be376e]">Study</span>
       </span>
     </div>
   );

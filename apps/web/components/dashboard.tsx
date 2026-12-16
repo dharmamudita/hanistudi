@@ -108,7 +108,7 @@ export function Dashboard({
   return (
     <>
       <JakartaDate name={account.name.split(" ")[0]} />
-      <section className="mt-7 bg-[#fcebf3] rounded-2xl flex items-center justify-between p-6 md:px-10">
+      <section className="ribbon-panel mt-7 border border-[#efc6d8] bg-[#fcebf3] rounded-3xl flex items-center justify-between p-6 md:px-10 shadow-paper">
         <div>
           <h2 className="font-bold text-2xl tracking-tight">
             Belajar hari ini
@@ -148,7 +148,7 @@ export function Dashboard({
         ))}
       </dl>
       <p className="mt-5 text-sm">
-        Target belajar 7 hari ?{" "}
+        Target belajar 7 hari ·{" "}
         {account.week.reduce((sum, d) => sum + d.count, 0)} /{" "}
         {account.preferences.target} tugas
       </p>

@@ -6,7 +6,7 @@ import { LoginForm } from "./login-form";
 export function Login({ admin = false }: { admin?: boolean }) {
   return (
     <main className="grid min-h-dvh md:grid-cols-2 md:p-5 lg:p-7">
-      <section className="relative flex flex-col items-center justify-center bg-[#fcebf3] py-5 md:rounded-[28px] md:py-24">
+      <section className="ribbon-panel relative flex flex-col items-center justify-center bg-[#fcebf3] py-5 md:rounded-[28px] md:py-24">
         <div className="md:absolute md:left-9 md:top-8">
           <Brand />
         </div>
@@ -42,7 +42,7 @@ export function Login({ admin = false }: { admin?: boolean }) {
               : "Masuk untuk melanjutkan perjalanan belajarmu."}
           </p>
           <LoginForm admin={admin} />
-          <noscript>Aktifkan JavaScript untuk masuk ke Hani Studi.</noscript>
+          <noscript>Aktifkan JavaScript untuk masuk ke Hani Study.</noscript>
         </div>
       </section>
     </main>

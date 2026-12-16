@@ -2,20 +2,24 @@
 @theme {
   --font-sans: "Plus Jakarta Sans Variable", sans-serif;
   --font-data: "Inter Variable", sans-serif;
-  --color-primary: #ff80be;
-  --color-soft: #fff0f7;
-  --color-pale: #fff7fa;
-  --color-ink: #29232a;
+  --color-primary: #f58ab7;
+  --color-soft: #fce7f0;
+  --color-pale: #fff6f9;
+  --color-ink: #472b3a;
   --color-secondary: #827681;
   --color-muted: #716471;
-  --color-border: #f0e5eb;
-  --color-accent: #b33170;
+  --color-border: #efd4e1;
+  --color-accent: #a82d62;
   --color-success: #36a879;
   --color-warning: #e8a34a;
   --color-danger: #e56b78;
   --shadow-paper: 0 5px 24px #61243907;
 }
 @layer base {
+  html {
+    scrollbar-gutter: stable;
+    background: #fff6f9;
+  }
   body {
     @apply text-ink bg-white antialiased;
   }
@@ -33,6 +37,25 @@
   ::selection {
     background: #ffd3e9;
   }
+}
+.study-background {
+  background-color: #fff6f9;
+  background-image: radial-gradient(#eab5cb55 0.7px, transparent 0.7px);
+  background-size: 20px 20px;
+}
+.study-header {
+  background-color: #fbd5e5;
+  background-image: linear-gradient(110deg, #fff4f880, transparent 65%);
+}
+.study-content {
+  min-height: calc(100dvh - 6rem);
+}
+.ribbon-panel {
+  background-image:
+    linear-gradient(90deg, #fcebf3f5, #fcebf3bf), url("/pink-ribbons.jpg");
+  background-size:
+    auto,
+    460px auto;
 }
 .art {
   mask-image:
