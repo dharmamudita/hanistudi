@@ -2,8 +2,38 @@ use super::{
     actor, config, generate::setting, limit, scoring, uuid, Config, Result, CONFLICT, MISSING,
 };
 use axum::{extract::Path, http::HeaderMap, Json};
+use hmac::{Hmac, Mac};
 use serde_json::{json, Value};
+use sha2::Sha256;
 use std::time::Duration;
+
+fn scheduler(headers: &HeaderMap) -> Result<()> {
+    let supplied = headers
+        .get("authorization")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .filter(|v| v.len() == 64)
+        .and_then(|v| hex::decode(v).ok())
+        .ok_or(super::INVALID)?;
+    let cfg = config()?;
+    let mut mac = Hmac::<Sha256>::new_from_slice(cfg.secret.as_bytes()).expect("HMAC key");
+    mac.update(b"hani:grading-scheduler:v1");
+    mac.verify_slice(&supplied).map_err(|_| super::INVALID)
+}
+
+pub(super) async fn ready(headers: HeaderMap) -> Result<Json<Value>> {
+    scheduler(&headers)?;
+    sqlx::query("SELECT 1")
+        .persistent(false)
+        .execute(&config()?.db)
+        .await?;
+    Ok(Json(json!({"ready":true})))
+}
+
+pub(super) async fn scheduled(headers: HeaderMap) -> Result<Json<Value>> {
+    scheduler(&headers)?;
+    Ok(Json(json!({"processed":next().await?})))
+}
 
 pub(super) async fn detail(headers: HeaderMap, Path(id): Path<String>) -> Result<Json<Value>> {
     let (cfg, user, admin) = actor(&headers).await?;

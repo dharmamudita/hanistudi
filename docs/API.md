@@ -1,6 +1,14 @@
 # API Hani Studi
 
-Router Rust berada di `apps/api/src`. Server lokal membaca .env dari akar dan mendengarkan 127.0.0.1 port 4000. Next.js meneruskan permintaan lokal /api/v1/* ke sana. Di Vercel setiap endpoint memiliki binary di apps/web/Cargo.toml dan memakai VercelLayer.
+Router Rust berada di `apps/api/src`. Server lokal membaca .env dari akar dan mendengarkan 127.0.0.1 port 4000. Next.js meneruskan permintaan lokal /api/v1/* ke sana. Di Vercel satu binary api-router menangani semua endpoint melalui VercelLayer.
+
+## Penilaian terjadwal di Vercel
+
+GET /api/v1/jobs/grading memeriksa kesiapan dan POST memproses satu tugas dari antrean. Keduanya memerlukan token HMAC khusus scheduler, berbeda dari cookie pengguna. POST juga memerlukan x-hani-request: 1. Klaim dan revision yang sudah ada mencegah dua proses menyimpan hasil penilaian yang saling menimpa.
+
+Setelah deployment dan environment aktif, jalankan `node --env-file=.env.vercel scripts/grading-scheduler.mjs --apply`. Skrip memeriksa endpoint, mengaktifkan pg_net, menyimpan URL/token di Supabase Vault, dan menjadwalkan pemeriksaan setiap menit lewat pg_cron. API hanya dipanggil jika ada tugas siap dinilai. Tidak perlu menambahkan environment rahasia baru. Jalankan lagi setelah mengganti SESSION_SECRET atau domain. Untuk menonaktifkan jadwal, jalankan `select cron.unschedule('hani-studi-grade-pending')` melalui SQL Editor Supabase.
+
+Pengujian terisolasi: atur HANI_TEST_SCHEDULER=1 lalu jalankan `node --test tests/dashboard.mjs`. Uji mematikan worker lokal dan tidak memakai kunci Gemini; memastikan permintaan tanpa token ditolak dan tugas kedaluwarsa diproses melalui pemicu HTTP. Aktivasi cloud dan penilaian AI nyata perlu diverifikasi terpisah.
 
 | Metode | Path | Fungsi |
 | --- | --- | --- |

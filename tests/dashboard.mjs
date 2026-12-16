@@ -5,7 +5,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { randomBytes } from "node:crypto";
+import { randomBytes, createHmac } from "node:crypto";
 import { exercises, seedExercise } from "./exercises.mjs";
 
 const binary = (name) =>
@@ -86,7 +86,10 @@ test(
  FROM profiles p CROSS JOIN generate_series(1,33) i WHERE p.npm='0001';
  INSERT INTO tasks(user_id,course_name,topic,study_description,difficulty,question_count)
  SELECT id,'Lain','Test','Test','EASY',5 FROM profiles WHERE npm='5001'`);
-      if (process.env.HANI_TEST_QUEUE === "1") {
+      if (
+        process.env.HANI_TEST_QUEUE === "1" ||
+        process.env.HANI_TEST_SCHEDULER === "1"
+      ) {
         assert.notEqual(process.env.HANI_TEST_GEMINI, "1");
         await seedExercise(db);
         await db.exec(
@@ -103,6 +106,42 @@ test(
         .split(" ")
         .pop();
       assert.match(host, /^127\.0\.0\.1:\d+$/);
+      if (process.env.HANI_TEST_SCHEDULER === "1") {
+        const endpoint = "http://" + host + "/api/v1/jobs/grading";
+        assert.equal((await fetch(endpoint)).status, 401);
+        assert.equal(
+          (
+            await fetch(endpoint, {
+              headers: { authorization: "Bearer " + "0".repeat(64) },
+            })
+          ).status,
+          401,
+        );
+        const headers = {
+          authorization:
+            "Bearer " +
+            createHmac("sha256", env.SESSION_SECRET)
+              .update("hani:grading-scheduler:v1")
+              .digest("hex"),
+          "x-hani-request": "1",
+        };
+        assert.equal((await fetch(endpoint, { headers })).status, 200);
+        const response = await fetch(endpoint, { method: "POST", headers });
+        assert.equal(response.status, 200);
+        assert.equal((await response.json()).processed, true);
+        assert.equal(
+          (
+            await db.query(
+              "select status from tasks where course_name='Uji latihan'",
+            )
+          ).rows[0].status,
+          "GRADING_FAILED",
+        );
+        console.log(
+          "Authenticated scheduler processed expired work without browser or local worker",
+        );
+        return;
+      }
       if (process.env.HANI_TEST_QUEUE === "1") {
         for (let n = 0; n < 50; n++) {
           await new Promise((resolve) => setTimeout(resolve, 1000));

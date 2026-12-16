@@ -1,5 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "api/router.rs": { "maxDuration": 300 }
+  },
   "rewrites": [
     {
       "source": "/api/v1/:path*",

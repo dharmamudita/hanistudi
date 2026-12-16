@@ -20,6 +20,10 @@ const CONFLICT: Failure = Failure(StatusCode::CONFLICT);
 pub(super) fn routes() -> Router {
     Router::new()
         .route(
+            "/api/v1/jobs/grading",
+            get(grading::ready).post(grading::scheduled),
+        )
+        .route(
             "/api/v1/tasks/{id}/evaluation",
             get(grading::detail).post(grading::start),
         )
