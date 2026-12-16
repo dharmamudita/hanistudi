@@ -31,7 +31,7 @@ if (!response.ok || (await response.json()).ready !== true)
       response.status +
       "). Deploy kode dan environment terbaru terlebih dahulu.",
   );
-if (!process.argv.includes("--apply")) {
+if (!process.argv.includes("--apply") && !process.argv.includes("--status")) {
   console.log(
     "Endpoint dan koneksi database Vercel siap. Tambahkan --apply untuk memasang jadwal.",
   );
@@ -47,28 +47,37 @@ const db = new pg.Client({
 });
 try {
   await db.connect();
-  await db.query(
-    "BEGIN; SET LOCAL lock_timeout='5s'; SELECT pg_advisory_xact_lock(792861032)",
-  );
-  await db.query(
-    "CREATE EXTENSION IF NOT EXISTS pg_cron; CREATE EXTENSION IF NOT EXISTS pg_net; CREATE EXTENSION IF NOT EXISTS supabase_vault CASCADE",
-  );
-  for (const [name, value] of [
-    ["hani_grading_url", endpoint],
-    ["hani_grading_token", token],
-  ]) {
-    const existing = await db.query(
-      "select id from vault.secrets where name=$1",
-      [name],
+  if (process.argv.includes("--status")) {
+    const jobs = await db.query(
+      "select jobname,schedule,active from cron.job where jobname='hani-studi-grade-pending'",
     );
-    if (existing.rows.length)
-      await db.query("select vault.update_secret($1::uuid,$2)", [
-        existing.rows[0].id,
-        value,
-      ]);
-    else await db.query("select vault.create_secret($1,$2)", [value, name]);
-  }
-  await db.query(`
+    const runs = await db.query(
+      "select status,start_time,end_time from cron.job_run_details where jobid in (select jobid from cron.job where jobname='hani-studi-grade-pending') order by start_time desc limit 3",
+    );
+    console.log(JSON.stringify({ jobs: jobs.rows, runs: runs.rows }, null, 2));
+  } else {
+    await db.query(
+      "BEGIN; SET LOCAL lock_timeout='5s'; SELECT pg_advisory_xact_lock(792861032)",
+    );
+    await db.query(
+      "CREATE EXTENSION IF NOT EXISTS pg_cron; CREATE EXTENSION IF NOT EXISTS pg_net; CREATE EXTENSION IF NOT EXISTS supabase_vault CASCADE",
+    );
+    for (const [name, value] of [
+      ["hani_grading_url", endpoint],
+      ["hani_grading_token", token],
+    ]) {
+      const existing = await db.query(
+        "select id from vault.secrets where name=$1",
+        [name],
+      );
+      if (existing.rows.length)
+        await db.query("select vault.update_secret($1::uuid,$2)", [
+          existing.rows[0].id,
+          value,
+        ]);
+      else await db.query("select vault.create_secret($1,$2)", [value, name]);
+    }
+    await db.query(`
     CREATE OR REPLACE FUNCTION hani_internal.dispatch_grading() RETURNS bigint
     LANGUAGE plpgsql SET search_path=pg_catalog AS $$
     DECLARE request_id bigint;
@@ -89,13 +98,14 @@ try {
     END $$;
     REVOKE ALL ON FUNCTION hani_internal.dispatch_grading() FROM PUBLIC,anon,authenticated;
   `);
-  await db.query(
-    "select cron.schedule('hani-studi-grade-pending','* * * * *','SELECT hani_internal.dispatch_grading()')",
-  );
-  await db.query("COMMIT");
-  console.log(
-    "Jadwal penilaian setiap menit aktif. API dipanggil hanya ketika ada antrean yang siap diproses.",
-  );
+    await db.query(
+      "select cron.schedule('hani-studi-grade-pending','* * * * *','SELECT hani_internal.dispatch_grading()')",
+    );
+    await db.query("COMMIT");
+    console.log(
+      "Jadwal penilaian setiap menit aktif. API dipanggil hanya ketika ada antrean yang siap diproses.",
+    );
+  }
 } catch (error) {
   await db.query("ROLLBACK").catch(() => {});
   console.error("Pemasangan jadwal gagal:", error.code || error.name);

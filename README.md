@@ -8,7 +8,7 @@ Masuk dengan akun yang sudah dibuat. Akses dashboard memerlukan sesi aktif. Baca
 
 Buka /tasks/new setelah masuk sebagai pengguna. Siapkan GEMINI_MODEL, GEMINI_API_KEY dan ketiga variabel CLOUDINARY di server. Jalankan migrasi sebelum membuat tugas. Waktu 120 menit dimulai saat soal siap. Draf disimpan ke database. Foto bukti opsional bisa diunggah setelah pengumpulan. Setelah pengumpulan, pilih **Nilai sekarang** atau unggah foto. Tanpa tindakan, penilaian otomatis dimulai setelah tiga menit. Nilai dan pembahasan tersedia di Histori. Pengelola membuka Tugas untuk memeriksa hasil atau mengulangi penilaian yang gagal.
 
-Jalankan migrasi kelima sebelum memperbarui backend. Proses Rust lokal memeriksa antrean setiap 20 detik, termasuk saat browser tertutup. Gunakan HANI_GRADING_WORKER=off untuk mematikannya. Di Vercel, halaman hasil juga memicu penilaian yang sudah waktunya. Untuk memproses antrean saat semua browser tertutup, jalankan proses Rust secara terpisah dengan database yang sama.
+Jalankan migrasi kelima sebelum memperbarui backend. Proses Rust lokal memeriksa antrean setiap 20 detik, termasuk saat browser tertutup. Gunakan HANI_GRADING_WORKER=off untuk mematikannya. Di Vercel, halaman hasil juga memicu penilaian yang sudah waktunya. Untuk memproses antrean saat semua browser tertutup, aktifkan jadwal Supabase melalui `node --env-file=.env.vercel scripts/grading-scheduler.mjs --apply` setelah endpoint siap. Lihat [penilaian terjadwal](docs/API.md#penilaian-terjadwal-di-vercel).
 
 ## Pesan
 

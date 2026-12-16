@@ -1,6 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { apiOrigin } from "./api-origin";
 export type Account = {
   avatar: string | null;
   preferences: {
@@ -72,9 +73,7 @@ export async function session(
 ): Promise<Account | null> {
   const token = (await cookies()).get("hani_session")?.value;
   if (!token || !/^[0-9a-f]{64}$/.test(token)) return null;
-  const origin = process.env.VERCEL_URL
-    ? "https://" + process.env.VERCEL_URL
-    : "http://127.0.0.1:" + (process.env.HANI_API_PORT || "4000");
+  const origin = apiOrigin(process.env);
   const headers: Record<string, string> = { cookie: "hani_session=" + token };
   if (process.env.VERCEL_URL && process.env.VERCEL_AUTOMATION_BYPASS_SECRET)
     headers["x-vercel-protection-bypass"] =
@@ -82,11 +81,17 @@ export async function session(
   const res = await fetch(origin + "/api/v1/auth/me?" + query, {
     cache: "no-store",
     headers,
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(15000),
   });
-  if (res.status === 401) return null;
-  if (!res.ok) throw new Error("Gagal memeriksa sesi");
+  const json = res.headers.get("content-type")?.includes("application/json");
+  if (res.status === 401 && json) return null;
+  if (res.status >= 300 && res.status < 400)
+    throw new Error(
+      "API sesi menerima redirect; periksa origin dan Deployment Protection",
+    );
+  if (!res.ok || !json)
+    throw new Error("Gagal memeriksa sesi: HTTP " + res.status);
   return res.json();
 }
 export function home(role: Account["role"]) {

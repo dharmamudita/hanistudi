@@ -1,13 +1,13 @@
 "use client";
 import { Button } from "@/components/ui/button";
-export default function ErrorPage() {
+export default function ErrorPage({ retry }: { retry: () => void }) {
   return (
     <main className="mx-auto max-w-lg px-6 py-24 text-center">
       <h1 className="text-2xl font-bold">Halaman belum dapat dimuat</h1>
       <p className="my-5 text-muted">
-        Periksa koneksi internet lalu coba lagi.
+        Terjadi gangguan saat memuat halaman. Silakan coba lagi beberapa saat.
       </p>
-      <Button onClick={() => location.reload()}>Coba lagi</Button>
+      <Button onClick={() => retry()}>Coba lagi</Button>
     </main>
   );
 }
