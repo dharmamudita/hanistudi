@@ -12,6 +12,10 @@ export async function exercises(db, origin, user, admin) {
       body: data ? JSON.stringify(data) : undefined,
       signal: AbortSignal.timeout(170000),
     });
+  if (process.env.HANI_TEST_JOURNAL === "1") {
+    const { journal } = await import("./journal.mjs");
+    return journal(request, db);
+  }
   const course = "Akuntansi Syariah";
   const data = {
     request: randomUUID(),

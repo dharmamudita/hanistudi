@@ -1,4 +1,5 @@
 "use client";
+import { StudyText } from "./study-text";
 import { TaskNote } from "./management";
 import Link from "next/link";
 import Image from "next/image";
@@ -33,6 +34,7 @@ type Report = {
         weight: number;
         percent: number;
         notes: string;
+        checks?: string[] | null;
         discussion: string;
       }[]
     | null;
@@ -298,7 +300,7 @@ export function Evaluation({
                     </span>
                   )}
                 </div>
-                <p>{q.text}</p>
+                <StudyText text={q.text} />
                 {!!q.options?.length && (
                   <ol className="list-[upper-alpha] pl-5">
                     {q.options.map((text, n) => (
@@ -310,32 +312,48 @@ export function Evaluation({
                   <h4 className="font-bold mb-1">
                     Jawaban {admin ? "pengguna" : "kamu"}
                   </h4>
-                  {data.paper
-                    ? item?.transcript ||
-                      (graded
-                        ? "Tidak dijawab."
-                        : data.files.length
-                          ? "Lihat lembar jawaban di atas."
-                          : "Tidak ada lampiran.")
-                    : q.answer?.trim() ||
-                      item?.transcript ||
-                      "Tidak ada jawaban tertulis."}
+                  <StudyText
+                    text={
+                      data.paper
+                        ? item?.transcript ||
+                          (graded
+                            ? "Tidak dijawab."
+                            : data.files.length
+                              ? "Lihat lembar jawaban di atas."
+                              : "Tidak ada lampiran.")
+                        : q.answer?.trim() ||
+                          item?.transcript ||
+                          "Tidak ada jawaban tertulis."
+                    }
+                  />
                 </div>
                 {item && (
                   <>
                     <div>
                       <h4 className="font-bold mb-1">Catatan pemeriksaan</h4>
-                      {item.notes}
+                      <StudyText text={item.notes} />
+                      {!!item.checks?.length && (
+                        <div className="mt-3 bg-pale rounded-xl p-3 text-sm">
+                          <h4 className="font-semibold">
+                            Pemeriksaan angka dari jawabanmu
+                          </h4>
+                          <ul className="list-disc pl-5 tabular-nums">
+                            {item.checks.map((note, n) => (
+                              <li key={n}>{note}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
                     </div>
                     <div>
                       <h4 className="font-bold mb-1 text-accent">
                         Jawaban acuan
                       </h4>
-                      {q.key}
+                      <StudyText text={q.key} />
                     </div>
                     <div>
                       <h4 className="font-bold mb-1">Pembahasan</h4>
-                      {item.discussion}
+                      <StudyText text={item.discussion} />
                     </div>
                   </>
                 )}

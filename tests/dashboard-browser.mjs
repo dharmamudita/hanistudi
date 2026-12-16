@@ -247,13 +247,19 @@ export async function testBrowser(
         await page.getByText(/2 berkas dipilih/).waitFor();
         await page.getByLabel("Naikkan lampiran 2").click();
         await page.getByText("1. dua.png").waitFor();
+        await page.getByLabel("Fokus latihan").selectOption("journal");
         await responsive("create");
+        await db.query(
+          "update questions set question_text=$1 where position=1 and task_id in (select id from tasks where course_name='Uji latihan')",
+          ["Susun jurnal.\n| Tanggal | Transaksi | Nominal (Rp) |\n| 1 Mei | Setoran modal tunai | 1.000.000 |"],
+        );
         await page.goto("/tasks");
         await page
           .getByRole("link", { name: "Lanjutkan", exact: true })
           .first()
           .click();
         await page.getByText("Pertanyaan uji 5").waitFor();
+        await page.getByRole("cell", { name: "1.000.000" }).waitFor();
         assert.equal(
           await page.locator("textarea,input[type=radio]").count(),
           0,
@@ -309,6 +315,8 @@ export async function testBrowser(
           notes: "Catatan uji",
           discussion: "Pembahasan uji",
         }));
+        items[0].checks = ["Selisih 100.000"];
+        items[0].transcript = "| Akun | Debit | Kredit |\n| Kas | 100.000 | - |";
         await db.query("update tasks set status='GRADED' where id=$1::uuid", [
           submittedId,
         ]);
@@ -327,6 +335,8 @@ export async function testBrowser(
         await page.reload();
         await page.getByText("Nilai akhir").waitFor();
         assert.equal(await page.getByText("Pembahasan uji").count(), 5);
+        await page.getByText("Selisih 100.000").waitFor();
+        await page.getByRole("cell", { name: "Kas", exact: true }).waitFor();
         await responsive("evaluation");
         await page.goto("/admin/tasks?min=40&max=40");
         await page.getByText("Topik uji", { exact: true }).waitFor();

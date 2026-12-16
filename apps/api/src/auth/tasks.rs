@@ -1,3 +1,4 @@
+mod accounting;
 pub(super) mod generate;
 pub(crate) mod grading;
 mod scoring;
@@ -83,6 +84,8 @@ struct Exercise {
     topic: String,
     description: String,
     difficulty: String,
+    #[serde(default)]
+    focus: String,
     count: i32,
     file: Option<generate::Attachment>,
     #[serde(default)]
@@ -109,6 +112,10 @@ async fn create(headers: HeaderMap, Json(mut input): Json<Exercise>) -> Result<J
         || !(1..=250).contains(&input.topic.trim().chars().count())
         || input.description.chars().count() > 12000
         || (input.description.trim().chars().count() < 30 && input.files.is_empty())
+        || !matches!(
+            input.focus.as_str(),
+            "" | "auto" | "calculation" | "table" | "journal"
+        )
         || !matches!(input.count, 5 | 10 | 15 | 20)
         || !matches!(
             input.difficulty.as_str(),

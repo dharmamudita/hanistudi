@@ -8,6 +8,8 @@ Masuk dengan akun yang sudah dibuat. Akses dashboard memerlukan sesi aktif. Baca
 
 Buka /tasks/new sebagai pengguna. Masukkan mata kuliah dan topik, lalu isi materi lewat teks, beberapa foto atau PDF. Kerjakan di kertas, beri nomor setiap jawaban dan tulis huruf untuk pilihan ganda. Periksa urutan foto atau PDF di Lembar jawaban dan kumpulkan sebelum waktu 120 menit berakhir. Pilihan berkas belum tersimpan sampai dikirim. Maksimal 8 berkas per pengiriman dengan total 3 MiB setelah kompresi foto.
 
+Pada **Buat tugas**, pilih fokus otomatis, hitungan dan rumus, analisis tabel, atau jurnal umum. Tulis nomor soal dan judul kolom dengan jelas. Untuk soal hitungan, tulis satu langkah per baris. Server memeriksa operasi sederhana yang terbaca dan menjumlahkan kolom debit serta kredit. Cocokkan transkripsi dengan lembar asli sebelum mengandalkan hasilnya.
+
 AI membaca semua lembar sebelum menilai. Histori menampilkan lampiran, transkripsi, skor dan pembahasan. Tanpa berkas saat tenggat, latihan baru memerlukan tinjauan tanpa nilai. Latihan lama tetap dapat dilihat. Jika melanjutkan draf ketik lama, salin jawabannya ke kertas sebelum mengirim.
 
 Jalankan migrasi kedelapan untuk PDF jawaban dan siapkan GEMINI_MODEL, GEMINI_API_KEY serta variabel CLOUDINARY. Worker lokal memeriksa antrean setiap 20 detik. Di Vercel aktifkan [penilaian terjadwal](docs/API.md#penilaian-terjadwal-di-vercel) agar penilaian tetap berjalan saat browser tertutup.

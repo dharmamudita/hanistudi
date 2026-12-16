@@ -157,6 +157,10 @@ pub(super) struct Question {
     pub options: Vec<String>,
     pub answer: String,
     pub rubric: String,
+    #[serde(default)]
+    data_rows: Vec<Vec<String>>,
+    #[serde(default)]
+    entries: Vec<Vec<String>>,
 }
 #[derive(Deserialize)]
 struct Output {
@@ -164,15 +168,53 @@ struct Output {
     questions: Vec<Question>,
 }
 
-fn schema() -> Value {
-    json!({"type":"object","required":["clarification","questions"],"properties":{
+fn schema(focus: &str) -> Value {
+    let mut schema = json!({"type":"object","required":["clarification","questions"],"properties":{
     "clarification":{"type":"string"},
     "questions":{"type":"array","items":{"type":"object","required":["text","kind","options","answer","rubric"],"properties":{
     "text":{"type":"string"},"kind":{"type":"string","enum":["CHOICE","ESSAY","CASE","CALCULATION","ANALYSIS"]},
     "options":{"type":"array","items":{"type":"string"}},"answer":{"type":"string"},"rubric":{"type":"string"}
-    }}}}})
+    }}}}});
+    let item = &mut schema["properties"]["questions"]["items"];
+    let rows = json!({"type":"array","items":{"type":"array","items":{"type":"string"}}});
+    if matches!(focus, "table" | "journal") {
+        item["properties"]["data_rows"] = rows.clone();
+        item["required"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!("data_rows"));
+        item["properties"]["kind"]["enum"] = json!(["ANALYSIS", "CASE", "CALCULATION"]);
+    }
+    if focus == "journal" {
+        item["properties"]["entries"] = rows;
+        item["required"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!("entries"));
+    }
+    if focus == "calculation" {
+        item["properties"]["kind"]["enum"] = json!(["CALCULATION"]);
+    }
+    schema
 }
-fn validate(output: Output, count: i32) -> Result<Vec<Question>> {
+pub(super) fn render(rows: &[Vec<String>], cols: usize) -> Result<String> {
+    if !(2..=32).contains(&rows.len()) || !(2..=10).contains(&cols) {
+        return Err(BAD_OUTPUT);
+    }
+    let mut table = String::new();
+    for row in rows {
+        if row.len() != cols
+            || row
+                .iter()
+                .any(|cell| cell.contains(['|', '\n', '\r']) || cell.len() > 500)
+        {
+            return Err(BAD_OUTPUT);
+        }
+        table.push_str(&format!("\n| {} |", row.join(" | ")));
+    }
+    Ok(table)
+}
+fn validate(mut output: Output, count: i32, focus: &str) -> Result<Vec<Question>> {
     if !output.clarification.trim().is_empty() {
         return Err(INVALID_INPUT);
     }
@@ -180,12 +222,38 @@ fn validate(output: Output, count: i32) -> Result<Vec<Question>> {
         return Err(BAD_OUTPUT);
     }
     let mut seen = std::collections::HashSet::new();
-    for q in &output.questions {
+    for q in &mut output.questions {
+        if matches!(focus, "journal" | "table") {
+            if q.text.trim().is_empty() || q.text.contains('|') {
+                return Err(BAD_OUTPUT);
+            }
+            let cols = q.data_rows.first().ok_or(BAD_OUTPUT)?.len();
+            q.text.push_str(&render(&q.data_rows, cols)?);
+        }
+        if focus == "journal" {
+            if q.answer.contains('|') {
+                return Err(BAD_OUTPUT);
+            }
+            q.answer.push_str("\n| Tanggal | Akun | Debit | Kredit |");
+            q.answer.push_str(&render(&q.entries, 4)?);
+        }
         if q.text.trim().is_empty()
             || q.text.len() > 6000
             || !seen.insert(q.text.trim().to_lowercase())
             || q.answer.trim().is_empty()
             || q.rubric.trim().is_empty()
+        {
+            return Err(BAD_OUTPUT);
+        }
+        let key = super::accounting::check(&q.answer);
+        let table = q.text.lines().any(|line| line.trim().starts_with('|'));
+        if key.uncertain
+            || key.mismatch
+            || super::accounting::check(&q.text).uncertain
+            || (focus == "journal" && (!key.balanced_table || key.unbalanced_table))
+            || (matches!(focus, "table" | "journal") && !table)
+            || (focus == "calculation" && q.kind != "CALCULATION")
+            || (matches!(focus, "journal" | "table") && q.kind == "CHOICE")
         {
             return Err(BAD_OUTPUT);
         }
@@ -219,7 +287,7 @@ pub(super) async fn generate(
         .map_err(|_| DOWN)?;
     let model = setting("GEMINI_MODEL")?;
     let mut parts = vec![
-        json!({"text":json!({"mata_kuliah":input.course,"materi":input.topic,"penjelasan":input.description,"kesulitan":input.difficulty,"jumlah_soal":input.count}).to_string()}),
+        json!({"text":json!({"mata_kuliah":input.course,"materi":input.topic,"penjelasan":input.description,"kesulitan":input.difficulty,"jumlah_soal":input.count,"fokus":input.focus}).to_string()}),
     ];
     parts.extend(input.files.iter().map(Attachment::inline));
     let prompt = format!(
@@ -227,10 +295,11 @@ pub(super) async fn generate(
         include_str!("prompt.txt"),
         instructions
     );
-    let text = complete(&client, &model, &prompt, parts, schema()).await?;
+    let text = complete(&client, &model, &prompt, parts, schema(&input.focus)).await?;
     let questions = validate(
         serde_json::from_str(&text).map_err(|_| BAD_OUTPUT)?,
         input.count,
+        &input.focus,
     )?;
     let urls = store_files(&input.files, "hani-studi/materials").await?;
     Ok((questions, urls))
@@ -288,4 +357,20 @@ pub(super) async fn complete(
         .filter_map(|p| p["text"].as_str())
         .collect();
     Ok(text)
+}
+
+#[test]
+fn journal_requires_balanced_key_and_rectangular_data() {
+    let sample = |credit: &str| -> Output {
+        serde_json::from_value(json!({"clarification":"","questions":[{
+            "kind":"CASE","text":"Buat jurnal.","options":[],"answer":"Setoran tunai","rubric":"Akun dan nominal",
+            "data_rows":[["Tanggal","Transaksi"],["1 Mei","Modal tunai Rp1.000"]],
+            "entries":[["1 Mei","Kas","1000","0"],["1 Mei","Modal","0",credit]]
+        }]})).unwrap()
+    };
+    assert!(validate(sample("1000"), 1, "journal").is_ok());
+    assert!(validate(sample("900"), 1, "journal").is_err());
+    let mut malformed = sample("1000");
+    malformed.questions[0].data_rows[1].pop();
+    assert!(validate(malformed, 1, "journal").is_err());
 }

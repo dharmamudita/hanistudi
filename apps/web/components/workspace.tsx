@@ -1,4 +1,5 @@
 "use client";
+import { StudyText } from "./study-text";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Clock3, CheckCircle2, Paperclip } from "lucide-react";
@@ -227,8 +228,9 @@ function Exercise({ sheet, url }: { sheet: Sheet; url: string }) {
               </h2>
               <p className="text-sm leading-relaxed">
                 Tulis nomor di setiap jawaban. Untuk pilihan ganda, tulis huruf
-                pilihanmu. Sertakan langkah perhitungan. Foto semua lembar atau
-                pindai menjadi PDF, lalu kirim sebelum waktu habis.
+                pilihanmu. Sertakan langkah perhitungan. Untuk tabel, tulis
+                judul kolom dan pastikan semua angka terlihat. Foto semua lembar
+                atau pindai menjadi PDF, lalu kirim sebelum waktu habis.
               </p>
             </div>
             <div className="grid gap-5 lg:grid-cols-[1fr_350px] items-start">
@@ -238,9 +240,9 @@ function Exercise({ sheet, url }: { sheet: Sheet; url: string }) {
                     <h2 className="font-bold text-accent">
                       Soal {i + 1} · {kinds[q.kind]}
                     </h2>
-                    <p className="my-3 whitespace-pre-wrap leading-relaxed">
-                      {q.text}
-                    </p>
+                    <div className="my-3">
+                      <StudyText text={q.text} />
+                    </div>
                     {q.kind === "CHOICE" && (
                       <ol className="list-[upper-alpha] pl-6 space-y-2 marker:font-bold">
                         {q.options.map((opt, n) => (

@@ -55,6 +55,7 @@ export function CreateTask({
           course: field("course"),
           topic: field("topic"),
           description: field("description"),
+          focus: field("focus"),
           difficulty: field("difficulty"),
           count: Number(field("count")),
           files: await encodeFiles(files),
@@ -168,6 +169,19 @@ export function CreateTask({
             <Sparkles size={20} className="text-accent" />
             Pilihan latihan
           </h2>
+          <label className="block text-sm font-semibold">
+            Fokus latihan
+            <select
+              name="focus"
+              defaultValue="auto"
+              className="block mt-2 h-12 rounded-xl w-full px-3 border border-border font-normal bg-white"
+            >
+              <option value="auto">Otomatis sesuai materi</option>
+              <option value="calculation">Hitungan dan rumus</option>
+              <option value="table">Analisis tabel</option>
+              <option value="journal">Jurnal umum (debit dan kredit)</option>
+            </select>
+          </label>
           <label className="block text-sm font-semibold">
             Tingkat kesulitan
             <select
