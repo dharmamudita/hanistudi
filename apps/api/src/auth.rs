@@ -30,8 +30,16 @@ impl IntoResponse for Failure {
 }
 impl From<sqlx::Error> for Failure {
     fn from(error: sqlx::Error) -> Self {
+        let category = match &error {
+            sqlx::Error::PoolTimedOut => "pool_timeout",
+            sqlx::Error::Io(_) => "network_io",
+            sqlx::Error::Tls(_) => "tls",
+            sqlx::Error::Configuration(_) => "configuration",
+            sqlx::Error::Database(_) => "database",
+            _ => "other",
+        };
         eprintln!(
-            "PostgreSQL auth: {:?}",
+            "PostgreSQL auth: category={category}, sqlstate={:?}",
             error.as_database_error().and_then(|e| e.code())
         );
         DOWN
@@ -47,11 +55,19 @@ fn config() -> Result<&'static Config> {
     static CONFIG: OnceLock<Option<Config>> = OnceLock::new();
     CONFIG
         .get_or_init(|| {
-            let secret = std::env::var("SESSION_SECRET").ok()?;
+            let secret = std::env::var("SESSION_SECRET").map_err(|_| {
+                eprintln!("Auth configuration: SESSION_SECRET missing or invalid Unicode");
+            }).ok()?;
             if secret.len() < 32 {
+                eprintln!("Auth configuration: SESSION_SECRET must contain at least 32 bytes");
                 return None;
             }
-            let db = crate::database::pool(&std::env::var("DATABASE_URL").ok()?).ok()?;
+            let url = std::env::var("DATABASE_URL").map_err(|_| {
+                eprintln!("Auth configuration: DATABASE_URL missing or invalid Unicode");
+            }).ok()?;
+            let db = crate::database::pool(&url).map_err(|_| {
+                eprintln!("Auth configuration: DATABASE_URL could not be parsed; check its format and surrounding quotes");
+            }).ok()?;
             let secure = std::env::var_os("VERCEL").is_some()
                 || !matches!(
                     std::env::var("NEXT_PUBLIC_APP_URL").as_deref(),
