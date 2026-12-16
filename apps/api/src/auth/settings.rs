@@ -98,6 +98,12 @@ pub(super) async fn password(headers: HeaderMap, Json(input): Json<Password>) ->
 
     // Recheck the session and prior hash after the expensive password verification.
     let mut tx = cfg.db.begin().await?;
+    sqlx::query("SELECT id FROM public.profiles WHERE id=$1::uuid FOR UPDATE")
+        .bind(&id)
+        .persistent(false)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(INVALID)?;
     let result = sqlx::query(
         "UPDATE hani_internal.credentials c SET password_hash=$1
          FROM hani_internal.sessions s JOIN public.profiles p ON p.id=s.profile_id

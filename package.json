@@ -10,7 +10,7 @@
     "start": "npm run start -w apps/web",
     "lint": "npm run lint -w apps/web",
     "typecheck": "npm run typecheck -w apps/web",
-    "test": "node --test tests/migration.test.mjs && playwright test",
+    "test": "node --test tests/migration.test.mjs tests/login-session.test.mjs && playwright test",
     "test:dashboard": "node --test tests/dashboard.mjs",
     "dev:api": "cargo run --bin local",
     "db:check": "node --env-file=.env scripts/migrate.mjs",

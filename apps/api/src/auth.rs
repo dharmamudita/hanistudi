@@ -186,14 +186,30 @@ async fn login(headers: HeaderMap, input: Credentials, role: &'static str) -> Re
     OsRng.fill_bytes(&mut random);
     let session = hex::encode(random);
     let old = token(&headers).map(|t| cfg.digest(t));
-    let result=sqlx::query("WITH cleanup AS (DELETE FROM hani_internal.sessions WHERE expires_at<=now() OR digest=$1),
- reset AS (DELETE FROM hani_internal.login_limits WHERE bucket=$2 OR reset_at<=now()),
- logged AS (UPDATE hani_internal.credentials SET last_login=now() WHERE profile_id=$3::uuid AND password_hash=$5 RETURNING profile_id)
- INSERT INTO hani_internal.sessions(digest,profile_id,expires_at) SELECT $4,profile_id,now()+interval '12 hours' FROM logged")
- .bind(old).bind(bucket).bind(pid).bind(cfg.digest(&session)).bind(verified_hash).persistent(false).execute(&cfg.db).await?;
+    let mut tx = cfg.db.begin().await?;
+    // Account edits and password changes take this same lock before credentials.
+    // Recheck identity in a fresh statement after any pending edit has committed.
+    sqlx::query("SELECT id FROM public.profiles WHERE id=$1::uuid FOR UPDATE")
+        .bind(&pid)
+        .persistent(false)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(INVALID)?;
+    let result = sqlx::query(include_str!("auth/login.sql"))
+        .bind(old)
+        .bind(bucket)
+        .bind(pid)
+        .bind(cfg.digest(&session))
+        .bind(verified_hash)
+        .bind(id)
+        .bind(role)
+        .persistent(false)
+        .execute(&mut *tx)
+        .await?;
     if result.rows_affected() != 1 {
         return Err(INVALID);
     }
+    tx.commit().await?;
     Ok((
         [(header::SET_COOKIE, cfg.cookie(&session, 43200))],
         Json(json!({"role":role})),

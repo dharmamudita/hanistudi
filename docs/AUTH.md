@@ -11,3 +11,4 @@
 - Pengguna dapat membuat latihan melalui /tasks/new dan melanjutkan tugas dari /tasks.
 - Pengguna membuka /chat dan pengelola membuka /admin/chat. Riwayat percakapan disimpan di PostgreSQL.
 - Admin mengelola akun melalui /admin/users. Perubahan NPM, reset kata sandi dan penonaktifan mencabut sesi pengguna. Tombol chat berada di kanan bawah beranda untuk kedua peran.
+- Pembuatan sesi, penggantian kata sandi dan perubahan akun mengunci baris profil yang sama. Login memeriksa ulang NPM/ID, peran, status aktif dan hash kata sandi setelah verifikasi Argon2, sehingga perubahan admin yang selesai selama verifikasi tidak dapat dilewati. Uji regresi ada di tests/login-session.test.mjs dan dijalankan melalui npm test.
