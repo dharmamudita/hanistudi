@@ -187,9 +187,7 @@ fn apply_reading(input: &mut Value, reading: Reading) -> bool {
             if checks.uncertain || key.uncertain || key.mismatch {
                 return false;
             }
-            if key.balanced_table && !key.unbalanced_table && checks.unbalanced_table {
-                checks.mismatch = true;
-            }
+            checks.compare_journal(&key);
             q["checks"] = json!(checks);
             q["answer"] = json!(text);
         }

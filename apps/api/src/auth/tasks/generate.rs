@@ -214,6 +214,43 @@ pub(super) fn render(rows: &[Vec<String>], cols: usize) -> Result<String> {
     }
     Ok(table)
 }
+// Validate the structured answer key before it is converted to display text.
+fn valid_journal(entries: &[Vec<String>]) -> bool {
+    let mut balances = std::collections::BTreeMap::new();
+    let mut current_date = "";
+    for row in entries {
+        let [date, account, debit, credit] = row.as_slice() else {
+            return false;
+        };
+        if !matches!(date.trim(), "" | "-") {
+            current_date = date.trim();
+        }
+        if current_date.is_empty()
+            || matches!(
+                account.trim().to_lowercase().as_str(),
+                "" | "-" | "total" | "jumlah"
+            )
+        {
+            return false;
+        }
+        let parse = |cell: &str| {
+            let digits = cell.trim();
+            if digits.len() > 16 || !digits.bytes().all(|c| c.is_ascii_digit()) {
+                return None;
+            }
+            digits.parse::<i128>().ok()
+        };
+        let (Some(d), Some(c)) = (parse(debit), parse(credit)) else {
+            return false;
+        };
+        if (d == 0) == (c == 0) {
+            return false;
+        }
+        *balances.entry(current_date).or_insert(0i128) += d - c;
+    }
+    !balances.is_empty() && balances.values().all(|v| *v == 0)
+}
+
 fn validate(mut output: Output, count: i32, focus: &str) -> Result<Vec<Question>> {
     if !output.clarification.trim().is_empty() {
         return Err(INVALID_INPUT);
@@ -231,7 +268,7 @@ fn validate(mut output: Output, count: i32, focus: &str) -> Result<Vec<Question>
             q.text.push_str(&render(&q.data_rows, cols)?);
         }
         if focus == "journal" {
-            if q.answer.contains('|') {
+            if q.answer.contains('|') || !valid_journal(&q.entries) {
                 return Err(BAD_OUTPUT);
             }
             q.answer.push_str("\n| Tanggal | Akun | Debit | Kredit |");
@@ -370,6 +407,13 @@ fn journal_requires_balanced_key_and_rectangular_data() {
     };
     assert!(validate(sample("1000"), 1, "journal").is_ok());
     assert!(validate(sample("900"), 1, "journal").is_err());
+    let mut dates = sample("1000");
+    dates.questions[0].entries[1][0] = "2 Mei".into();
+    assert!(validate(dates, 1, "journal").is_err());
+    let mut both = sample("1000");
+    both.questions[0].entries[0][3] = "50".into();
+    both.questions[0].entries[1][2] = "50".into();
+    assert!(validate(both, 1, "journal").is_err());
     let mut malformed = sample("1000");
     malformed.questions[0].data_rows[1].pop();
     assert!(validate(malformed, 1, "journal").is_err());

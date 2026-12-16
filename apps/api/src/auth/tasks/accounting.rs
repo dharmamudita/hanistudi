@@ -3,11 +3,70 @@ use serde::Serialize;
 
 #[derive(Default, Serialize)]
 pub(super) struct Checks {
+    #[serde(skip)]
+    journals: Vec<Journal>,
     pub notes: Vec<String>,
     pub mismatch: bool,
     pub uncertain: bool,
     pub balanced_table: bool,
     pub unbalanced_table: bool,
+}
+
+#[derive(Default)]
+struct Journal {
+    sums: [i128; 2],
+    entries: Vec<(String, i128, i128)>,
+}
+
+impl Checks {
+    pub(super) fn compare_journal(&mut self, key: &Self) {
+        if !key.balanced_table || key.unbalanced_table {
+            return;
+        }
+        self.mismatch |= self.unbalanced_table;
+        let ([actual], [expected]) = (self.journals.as_slice(), key.journals.as_slice()) else {
+            return;
+        };
+        if expected.entries.is_empty() {
+            return;
+        }
+        if actual.sums != expected.sums {
+            self.mismatch = true;
+            self.notes.push(format!(
+                "Total berbeda dari acuan. Debit acuan {} dan kredit acuan {}.",
+                display(expected.sums[0]),
+                display(expected.sums[1])
+            ));
+        }
+        if actual.entries.is_empty() || actual.entries == expected.entries {
+            return;
+        }
+        if actual
+            .entries
+            .iter()
+            .map(|e| &e.0)
+            .eq(expected.entries.iter().map(|e| &e.0))
+        {
+            self.mismatch = true;
+            for ((name, d, c), (_, kd, kc)) in actual
+                .entries
+                .iter()
+                .zip(&expected.entries)
+                .filter(|(a, b)| a != b)
+                .take(4)
+            {
+                self.notes.push(format!(
+                    "Akun {name} tercatat debit {} dan kredit {}. Acuan debit {} dan kredit {}.",
+                    display(*d),
+                    display(*c),
+                    display(*kd),
+                    display(*kc)
+                ));
+            }
+        } else {
+            self.notes.push("Daftar akun berbeda dari acuan. Periksa akun yang terlewat, tambahan, dan istilah yang setara.".into());
+        }
+    }
 }
 
 // Fixed-point hundredths. Do not silently interpret an ambiguous separator.
@@ -123,6 +182,13 @@ pub(super) fn check(text: &str) -> Checks {
         let credit = header
             .iter()
             .position(|s| column(s).eq_ignore_ascii_case("kredit"));
+        let account = header.iter().position(|s| {
+            matches!(
+                s.to_lowercase().as_str(),
+                "akun" | "nama akun" | "perkiraan" | "nama perkiraan" | "keterangan"
+            )
+        });
+        let mut entries = Vec::new();
         let mut rows = 0;
         let mut sums = [0i128; 2];
         let mut written = None;
@@ -156,6 +222,16 @@ pub(super) fn check(text: &str) -> Checks {
                     checks.uncertain = true;
                 }
             } else {
+                if let Some(i) = account {
+                    let name = fields[i]
+                        .split_whitespace()
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                        .to_lowercase();
+                    if !matches!(name.as_str(), "" | "-") || left != 0 || right != 0 {
+                        entries.push((name, left, right));
+                    }
+                }
                 sums[0] += left;
                 sums[1] += right;
             }
@@ -164,6 +240,8 @@ pub(super) fn check(text: &str) -> Checks {
             checks.uncertain = true;
         }
         if debit.is_some() && credit.is_some() {
+            entries.sort_unstable();
+            checks.journals.push(Journal { sums, entries });
             let diff = (sums[0] - sums[1]).abs();
             checks.unbalanced_table |= diff != 0;
             checks.balanced_table |= diff == 0 && sums[0] > 0;
@@ -196,6 +274,22 @@ mod tests {
         assert!(!bad.balanced_table && bad.mismatch && bad.notes[0].contains("Selisih 100.000"));
         assert!(check(&s.replace("Modal | - |", "Modal |")).uncertain);
         assert!(check(&s.replace("Rp 1.000.000,50", "1.00?.000")).uncertain);
+    }
+    #[test]
+    fn balanced_is_not_sufficient() {
+        let key = check("| Akun | Debit | Kredit |\n| Kas | 100 | - |\n| Modal | - | 100 |");
+        let compare = |rows: &str| {
+            let mut actual = check(&format!("| Nama Akun | Debet | Kredit |\n{rows}"));
+            actual.compare_journal(&key);
+            actual
+        };
+        assert!(!compare("| MODAL | 0 | 100 |\n| Kas | 100 | - |").mismatch);
+        assert!(compare("| Modal | 100 | - |\n| Kas | - | 100 |").mismatch);
+        assert!(compare("| Modal | - | 90 |\n| Kas | 90 | - |").mismatch);
+        assert!(compare("| Modal pemilik | - | 100 |\n| Kas | 100 | - |")
+            .notes
+            .iter()
+            .any(|n| n.contains("setara")));
     }
     #[test]
     fn exact_operations() {
