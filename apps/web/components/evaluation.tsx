@@ -16,13 +16,25 @@ type Report = {
   submitted: string;
   started: string;
   status: string;
-  photo: string | null;
+  files: string[];
+  paper: boolean;
   running: boolean;
   wait: number;
   score: number | null;
-  questions: { text: string; answer: string | null; key: string | null }[];
+  questions: {
+    text: string;
+    options?: string[];
+    answer: string | null;
+    key: string | null;
+  }[];
   items:
-    | { weight: number; percent: number; notes: string; discussion: string }[]
+    | {
+        transcript?: string;
+        weight: number;
+        percent: number;
+        notes: string;
+        discussion: string;
+      }[]
     | null;
   feedback: { personal?: string; advice?: string; reason?: string } | null;
 };
@@ -83,7 +95,8 @@ export function Evaluation({
     if (!data || busy || error) return;
     const pending = data.status === "PENDING_GRADING";
     if (!data.running && !pending) return;
-    const start = !data.running && (!!data.photo || data.wait <= 0);
+    const start =
+      !data.running && (data.paper || data.files.length > 0 || data.wait <= 0);
     const timer = setTimeout(
       () => void refresh(start),
       start ? 200 : data.running ? 4000 : Math.min(15000, data.wait * 1000),
@@ -170,9 +183,13 @@ export function Evaluation({
             <h2 className="font-bold">{statuses[data.status]}</h2>
             {pending ? (
               <p className="text-sm text-muted">
-                {data.photo
-                  ? "Foto bukti tersimpan. Penilaian segera dimulai."
-                  : "Penilaian otomatis dimulai tiga menit setelah pengumpulan. Unggah foto sebelum waktu itu atau mulai sekarang tanpa foto."}
+                {data.paper
+                  ? data.files.length
+                    ? "Semua lembar tersimpan. Penilaian segera dimulai."
+                    : "Tidak ada lembar yang terkirim sebelum batas waktu."
+                  : data.files.length
+                    ? "Foto bukti tersimpan. Penilaian segera dimulai."
+                    : "Penilaian otomatis dimulai tiga menit setelah pengumpulan. Unggah foto sebelum waktu itu atau mulai sekarang tanpa foto."}
               </p>
             ) : (
               <p className="text-sm">
@@ -181,21 +198,19 @@ export function Evaluation({
                 {admin ? "" : "Pengelola dapat memeriksa dan mencoba lagi."}
               </p>
             )}
-            {pending && !data.photo && !admin && (
+            {!data.paper && pending && !data.files.length && !admin && (
               <Evidence
                 url={url}
                 uploaded={false}
                 onUploaded={() => void refresh()}
               />
             )}
-            {((!admin && pending) || (admin && !pending)) && !data.photo && (
+            {((!data.paper && !admin && pending && !data.files.length) ||
+              (admin &&
+                !pending &&
+                (!data.paper || data.files.length > 0))) && (
               <Button onClick={() => void refresh(true)}>
                 {pending ? "Nilai sekarang" : "Ulangi penilaian"}
-              </Button>
-            )}
-            {admin && data.photo && !pending && (
-              <Button onClick={() => void refresh(true)}>
-                Ulangi penilaian
               </Button>
             )}
           </>
@@ -221,19 +236,37 @@ export function Evaluation({
               </p>
             </section>
           )}
-          {data.photo && (
+          {data.files.length > 0 && (
             <details className={panel}>
               <summary className="cursor-pointer font-semibold">
-                Foto pengerjaan
+                Lembar jawaban ({data.files.length} berkas)
               </summary>
-              <Image
-                unoptimized
-                src={data.photo}
-                width={1200}
-                height={1200}
-                className="mt-4 object-contain max-h-[70vh] w-full"
-                alt="Foto bukti pengerjaan"
-              />
+              {data.files.map((src, i) => (
+                <a
+                  href={src}
+                  key={i}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block mt-4 text-accent underline"
+                >
+                  {i + 1}.{" "}
+                  {/\.pdf($|\?)/i.test(src) ? (
+                    "Buka PDF"
+                  ) : (
+                    <>
+                      Buka foto
+                      <Image
+                        unoptimized
+                        src={src}
+                        width={1200}
+                        height={1200}
+                        className="mt-2 object-contain max-h-[70vh] w-full"
+                        alt={"Lembar jawaban " + (i + 1)}
+                      />
+                    </>
+                  )}
+                </a>
+              ))}
             </details>
           )}
           {admin ? (
@@ -266,11 +299,27 @@ export function Evaluation({
                   )}
                 </div>
                 <p>{q.text}</p>
+                {!!q.options?.length && (
+                  <ol className="list-[upper-alpha] pl-5">
+                    {q.options.map((text, n) => (
+                      <li key={n}>{text}</li>
+                    ))}
+                  </ol>
+                )}
                 <div className="bg-slate-50 p-4 rounded-xl">
                   <h4 className="font-bold mb-1">
                     Jawaban {admin ? "pengguna" : "kamu"}
                   </h4>
-                  {q.answer?.trim() || "Tidak ada jawaban tertulis."}
+                  {data.paper
+                    ? item?.transcript ||
+                      (graded
+                        ? "Tidak dijawab."
+                        : data.files.length
+                          ? "Lihat lembar jawaban di atas."
+                          : "Tidak ada lampiran.")
+                    : q.answer?.trim() ||
+                      item?.transcript ||
+                      "Tidak ada jawaban tertulis."}
                 </div>
                 {item && (
                   <>

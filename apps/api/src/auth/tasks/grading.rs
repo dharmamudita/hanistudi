@@ -42,11 +42,11 @@ pub(super) async fn detail(headers: HeaderMap, Path(id): Path<String>) -> Result
     }
     let data:Value=sqlx::query_scalar(
  "SELECT jsonb_build_object('course',t.course_name,'topic',t.topic,'student',p.full_name,'note',t.admin_note,
- 'submitted',s.submitted_at,'started',t.started_at,'status',s.status,'photo',s.evidence_urls->>0,
+ 'submitted',s.submitted_at,'started',t.started_at,'status',s.status,'files',s.evidence_urls,'paper',s.answers ? 'paper',
  'running',coalesce(s.grading_started_at>now()-interval '3 minutes',false),
  'wait',greatest(0,ceil(extract(epoch from (s.submitted_at+interval '3 minutes'-now())))),
  'score',e.final_score,'items',e.question_scores,'feedback',e.feedback,
- 'questions',(select jsonb_agg(jsonb_build_object('text',q.question_text,'answer',s.answers->>q.id::text,
+ 'questions',(select jsonb_agg(jsonb_build_object('text',q.question_text,'options',q.options,'answer',s.answers->>q.id::text,
  'key',case when s.status='GRADED' then q.correct_answer end) order by q.position)
  from public.questions q where q.task_id=t.id))
  FROM public.tasks t JOIN public.submissions s ON s.task_id=t.id JOIN public.profiles p ON p.id=t.user_id
@@ -76,15 +76,17 @@ async fn run(cfg: &Config, id: &str, user: Option<&str>, admin: bool) -> Result<
  AND (s.status='PENDING_GRADING' OR ($3 AND s.status IN ('GRADING_FAILED','NEEDS_REVIEW')))
  AND (grading_started_at IS NULL OR grading_started_at<=now()-interval '3 minutes')
  RETURNING s.id::text,s.revision,jsonb_build_object('course',t.course_name,'topic',t.topic,
- 'photo',s.evidence_urls->>0,'questions',(select jsonb_agg(jsonb_build_object('number',q.position,
+ 'files',s.evidence_urls,'paper',s.answers ? 'paper','questions',(select jsonb_agg(jsonb_build_object('number',q.position,
  'kind',q.question_type,'text',q.question_text,'options',q.options,'key',q.correct_answer,'rubric',q.rubric,
  'answer',s.answers->>q.id::text) order by q.position) from public.questions q where q.task_id=s.task_id))")
  .bind(id).bind(user).bind(admin).persistent(false).fetch_optional(&cfg.db).await?.ok_or(CONFLICT)?;
     let model = setting("GEMINI_MODEL").ok();
-    let result = match &model {
-        Some(name) => scoring::evaluate(input, name).await.ok(),
+    let result = if input["paper"]==true && input["files"]==json!([]) {
+        Some(json!({"status":"NEEDS_REVIEW","feedback":{"reason":"Waktu habis tanpa lampiran jawaban. Tidak ada nilai yang diberikan."}}))
+    } else {match &model {
+        Some(name) => scoring::evaluate(input, name,&cfg.db,id).await.ok(),
         None => None,
-    }
+    }}
     .unwrap_or_else(|| json!({"status":"GRADING_FAILED"}));
     let status = result["status"].as_str().ok_or(CONFLICT)?;
     let saved=sqlx::query(

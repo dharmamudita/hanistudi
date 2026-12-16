@@ -33,6 +33,113 @@ export async function exercises(db, origin, user, admin) {
     ).status,
     415,
   );
+  if (process.env.HANI_TEST_PAPER === "1") {
+    await seedExercise(db, data.request);
+    const path = "/" + data.request;
+    await db.query(
+      "update submissions set answers=jsonb_build_object('paper',true) where task_id=$1::uuid",
+      [data.request],
+    );
+    const { chromium } = await import("playwright");
+    const browser = await chromium.launch({
+      channel: process.env.BROWSER_CHANNEL || "chrome",
+    });
+    let files;
+    try {
+      const page = await browser.newPage({
+        viewport: { width: 640, height: 360 },
+      });
+      await page.setContent(
+        "<main style='font:32px sans-serif'>1. Satu<br>2. A</main>",
+      );
+      const first = await page.screenshot();
+      await page.setContent(
+        "<main style='font:32px sans-serif'>3. Satu<br>4. Satu<br>5. Satu</main>",
+      );
+      const second = await page.pdf();
+      files = [
+        { name: "1.png", mime: "image/png", data: first.toString("base64") },
+        {
+          name: "2.pdf",
+          mime: "application/pdf",
+          data: second.toString("base64"),
+        },
+      ];
+    } finally {
+      await browser.close();
+    }
+    const submit = await request(path + "/paper", "POST", {
+      revision: 0,
+      files,
+    });
+    assert.equal(submit.status, 200);
+    const report = async () => (await request(path + "/evaluation")).json();
+    const result = await report();
+    try {
+      assert.equal(result.files.length, 2);
+      assert.equal(result.paper, true);
+      assert.equal(
+        (await request(path + "/paper", "POST", { revision: 0, files })).status,
+        410,
+      );
+      for (const url of result.files) {
+        const r = url.startsWith("/")
+          ? await request(path + "/paper/2.pdf")
+          : await fetch(url, { redirect: "error" });
+        console.log("Test attachment", r.status, r.headers.get("content-type"));
+        assert.equal(r.status, 200);
+        await r.arrayBuffer();
+      }
+      if (process.env.HANI_TEST_GEMINI === "1") {
+        const run = await request(path + "/evaluation", "POST");
+        assert.equal((await run.json()).status, "GRADED");
+        const graded = await report();
+        assert.equal(graded.items[1].percent, 100);
+        assert.ok(graded.items[4].transcript);
+        console.log("Grading across image and PDF passed");
+      }
+    } finally {
+      const { createHash } = await import("node:crypto");
+      for (const url of result.files) {
+        if (url.startsWith("/")) continue;
+        const [, kind, id] = new URL(url).pathname.match(
+          /\/(image|raw)\/authenticated\/(?:s--[\w-]+--\/)?v\d+\/(hani-studi\/evidence\/[\w-]+\.(?:png|pdf))$/,
+        );
+        const public_id = kind === "raw" ? id : id.replace(/\.\w+$/, "");
+        const timestamp = String(Math.floor(Date.now() / 1000));
+        const signature = createHash("sha256")
+          .update(
+            "public_id=" +
+              public_id +
+              "&timestamp=" +
+              timestamp +
+              "&type=authenticated" +
+              process.env.CLOUDINARY_API_SECRET,
+          )
+          .digest("hex");
+        const cleanup = await fetch(
+          "https://api.cloudinary.com/v1_1/" +
+            process.env.CLOUDINARY_CLOUD_NAME +
+            "/" +
+            kind +
+            "/destroy",
+          {
+            method: "POST",
+            body: new URLSearchParams({
+              public_id,
+              timestamp,
+              type: "authenticated",
+              api_key: process.env.CLOUDINARY_API_KEY,
+              signature,
+            }),
+          },
+        );
+        assert.equal((await cleanup.json()).result, "ok");
+      }
+      console.log("Temporary test attachments removed");
+    }
+    return;
+  }
   if (process.env.HANI_TEST_GEMINI === "1") {
     const generated = await request("", "POST", data);
     assert.equal(
@@ -42,9 +149,15 @@ export async function exercises(db, origin, user, admin) {
     );
     assert.equal((await generated.json()).id, data.request);
     assert.equal((await request("", "POST", data)).status, 200);
-  } else {
-    await seedExercise(db, data.request);
+    assert.equal(
+      (await request("/" + data.request, "POST", { revision: 0, answers: {} }))
+        .status,
+      422,
+    );
+    data.request = randomUUID();
   }
+  // Keep checking legacy drafts and grading independently of new paper exercises.
+  await seedExercise(db, data.request);
   const path = "/" + data.request;
   const load = async () => {
     const r = await request(path);
@@ -68,6 +181,69 @@ export async function exercises(db, origin, user, admin) {
   assert.equal((await request("/" + randomUUID())).status, 404);
   for (const q of sheet.questions)
     assert.deepEqual(Object.keys(q).sort(), ["id", "kind", "options", "text"]);
+  const pdf = {
+    name: "a.pdf",
+    mime: "application/pdf",
+    data: Buffer.from("%PDF-1.4\n%%EOF").toString("base64"),
+  };
+  const batch = { revision: 0, files: [pdf, pdf] };
+  assert.equal(
+    (await request(path + "/paper", "POST", { revision: 0, files: [] })).status,
+    422,
+  );
+  assert.equal(
+    (
+      await request(path + "/paper", "POST", {
+        revision: 0,
+        files: [pdf, invalid],
+      })
+    ).status,
+    415,
+  );
+  assert.equal(
+    (
+      await request(path + "/paper", "POST", {
+        revision: 0,
+        files: Array(9).fill(pdf),
+      })
+    ).status,
+    413,
+  );
+  assert.equal(
+    (await request(path + "/paper", "POST", batch, admin)).status,
+    403,
+  );
+  assert.equal(
+    (await request(path + "/paper", "POST", { ...batch, revision: 1 })).status,
+    409,
+  );
+  assert.equal(
+    (await request("", "POST", { ...data, files: [pdf, invalid] })).status,
+    415,
+  );
+  const paperId = randomUUID();
+  await seedExercise(db, paperId);
+  await db.query(
+    "update submissions set answers=jsonb_build_object('paper',true) where task_id=$1::uuid",
+    [paperId],
+  );
+  assert.equal(
+    (await request("/" + paperId, "POST", { revision: 0, answers: {} })).status,
+    422,
+  );
+  const doc = "/" + paperId + "/paper";
+  assert.equal((await request(doc, "POST", batch)).status, 200);
+  assert.equal((await request(doc, "POST", batch)).status, 410);
+  assert.equal(
+    (await request(doc + "/1.pdf", "GET", undefined, "")).status,
+    401,
+  );
+  assert.equal((await request(doc + "/3.pdf")).status, 404);
+  assert.equal(
+    (await request(doc + "/1.pdf", "GET", undefined, admin)).status,
+    200,
+  );
+  assert.equal(await (await request(doc + "/2.pdf")).text(), "%PDF-1.4\n%%EOF");
   const question = sheet.questions[0];
   const payload = {
     revision: 0,

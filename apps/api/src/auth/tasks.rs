@@ -19,6 +19,7 @@ const CONFLICT: Failure = Failure(StatusCode::CONFLICT);
 
 pub(super) fn routes() -> Router {
     Router::new()
+        .route("/api/v1/tasks/{id}/paper/{document}", get(download_pdf))
         .route(
             "/api/v1/jobs/grading",
             get(grading::ready).post(grading::scheduled),
@@ -26,6 +27,10 @@ pub(super) fn routes() -> Router {
         .route(
             "/api/v1/tasks/{id}/evaluation",
             get(grading::detail).post(grading::start),
+        )
+        .route(
+            "/api/v1/tasks/{id}/paper",
+            post(paper).layer(DefaultBodyLimit::max(4_400_000)),
         )
         .route(
             "/api/v1/tasks/{id}/evidence",
@@ -80,6 +85,8 @@ struct Exercise {
     difficulty: String,
     count: i32,
     file: Option<generate::Attachment>,
+    #[serde(default)]
+    files: Vec<generate::Attachment>,
     request: String,
 }
 pub(super) fn uuid(s: &str) -> bool {
@@ -92,13 +99,16 @@ pub(super) fn uuid(s: &str) -> bool {
             }
         })
 }
-async fn create(headers: HeaderMap, Json(input): Json<Exercise>) -> Result<Json<Value>> {
+async fn create(headers: HeaderMap, Json(mut input): Json<Exercise>) -> Result<Json<Value>> {
     let (cfg, user) = student(&headers).await?;
+    if let Some(file) = input.file.take() {
+        input.files.insert(0, file);
+    }
     if !uuid(&input.request)
         || !(1..=200).contains(&input.course.trim().chars().count())
         || !(1..=250).contains(&input.topic.trim().chars().count())
         || input.description.chars().count() > 12000
-        || (input.description.trim().chars().count() < 30 && input.file.is_none())
+        || (input.description.trim().chars().count() < 30 && input.files.is_empty())
         || !matches!(input.count, 5 | 10 | 15 | 20)
         || !matches!(
             input.difficulty.as_str(),
@@ -107,9 +117,7 @@ async fn create(headers: HeaderMap, Json(input): Json<Exercise>) -> Result<Json<
     {
         return Err(INVALID_INPUT);
     }
-    if let Some(file) = &input.file {
-        file.validate()?
-    }
+    generate::validate_files(&input.files)?;
     let existing: Option<String> = sqlx::query_scalar(
         "SELECT id::text FROM public.tasks WHERE user_id=$1::uuid AND id=$2::uuid",
     )
@@ -152,7 +160,7 @@ async fn create(headers: HeaderMap, Json(input): Json<Exercise>) -> Result<Json<
    INSERT INTO public.questions(task_id,position,question_text,question_type,options,correct_answer,rubric,points)
    SELECT t.id,q.position,q.text,q.kind,q.options,q.answer,q.rubric,100::numeric/$7
    FROM task t CROSS JOIN jsonb_to_recordset($9) AS q(position int,text text,kind text,options jsonb,answer jsonb,rubric jsonb)
- ) INSERT INTO public.submissions(task_id,user_id) SELECT id,user_id FROM task RETURNING task_id::text")
+ ) INSERT INTO public.submissions(task_id,user_id,answers) SELECT id,user_id,jsonb_build_object('paper',true) FROM task RETURNING task_id::text")
  .bind(&input.request).bind(user).bind(input.course.trim()).bind(input.topic.trim()).bind(input.description.trim())
  .bind(input.difficulty).bind(input.count).bind(urls).bind(json!(rows)).persistent(false).fetch_optional(&cfg.db).await?;
     Ok(Json(json!({"id":id.ok_or(CONFLICT)?})))
@@ -166,7 +174,7 @@ async fn work(headers: HeaderMap, Path(id): Path<String>) -> Result<Json<Value>>
     expire(cfg).await?;
     let data:Value=sqlx::query_scalar(
  "SELECT jsonb_build_object('course',t.course_name,'topic',t.topic,'status',t.status,'deadline',t.deadline_at,
- 'serverTime',clock_timestamp(),'submitted',t.submitted_at,'answers',s.answers,'revision',s.revision,'hasEvidence',jsonb_array_length(s.evidence_urls)>0,
+ 'serverTime',clock_timestamp(),'submitted',t.submitted_at, 'answers',s.answers-'paper','revision',s.revision,'hasEvidence',jsonb_array_length(s.evidence_urls)>0,
  'questions',(SELECT jsonb_agg(jsonb_build_object('id',q.id,'text',q.question_text,'kind',q.question_type,
  'options',q.options) ORDER BY q.position) FROM public.questions q WHERE q.task_id=t.id))
  FROM public.tasks t JOIN public.submissions s ON s.task_id=t.id WHERE t.id=$1::uuid AND t.user_id=$2::uuid AND t.started_at IS NOT NULL")
@@ -191,7 +199,7 @@ async fn evidence(
     }
     limit(cfg, &cfg.digest(&format!("evidence:{user}")), 8).await?;
     let mut tx = cfg.db.begin().await?;
-    let ready:Option<bool>=sqlx::query_scalar("select status='PENDING_GRADING' and grading_started_at is null and evidence_urls='[]' from public.submissions where task_id=$1::uuid and user_id=$2::uuid for update")
+    let ready:Option<bool>=sqlx::query_scalar("select status='PENDING_GRADING' and grading_started_at is null and evidence_urls='[]' and not (answers ? 'paper') from public.submissions where task_id=$1::uuid and user_id=$2::uuid for update")
  .bind(&id).bind(&user).persistent(false).fetch_optional(&mut *tx).await?;
     if !ready.ok_or(MISSING)? {
         return Err(CONFLICT);
@@ -238,12 +246,15 @@ async fn persist(
         return Err(INVALID_INPUT);
     }
     let mut tx = cfg.db.begin().await?;
-    let state:Option<(bool,i32)>=sqlx::query_as(
- "SELECT (t.status='IN_PROGRESS' AND s.status='DRAFT' AND t.deadline_at>clock_timestamp()),s.revision
+    let state:Option<(bool,i32,bool)>=sqlx::query_as(
+ "SELECT (t.status='IN_PROGRESS' AND s.status='DRAFT' AND t.deadline_at>clock_timestamp()),s.revision,s.answers ? 'paper'
  FROM public.tasks t JOIN public.submissions s ON t.id=s.task_id
  WHERE t.id=$1::uuid AND t.user_id=$2::uuid FOR UPDATE OF t,s")
  .bind(&id).bind(user).persistent(false).fetch_optional(&mut *tx).await?;
-    let (open, revision) = state.ok_or(MISSING)?;
+    let (open, revision, is_paper) = state.ok_or(MISSING)?;
+    if is_paper {
+        return Err(INVALID_INPUT);
+    }
     if !open {
         tx.rollback().await?;
         expire(cfg).await?;
@@ -288,4 +299,113 @@ async fn persist(
     }
     tx.commit().await?;
     Ok(Json(json!({"revision":revision+1,"submitted":finish})))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Paper {
+    revision: i32,
+    files: Vec<generate::Attachment>,
+}
+
+async fn paper(
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Json(input): Json<Paper>,
+) -> Result<Json<Value>> {
+    let (cfg, user) = student(&headers).await?;
+    if !uuid(&id) {
+        return Err(MISSING);
+    }
+    if input.files.is_empty() {
+        return Err(INVALID_INPUT);
+    }
+    generate::validate_files(&input.files)?;
+    let state:Option<(bool,i32)>=sqlx::query_as(
+        "SELECT t.status='IN_PROGRESS' AND s.status='DRAFT' AND t.deadline_at>clock_timestamp(),s.revision
+        FROM public.tasks t JOIN public.submissions s ON t.id=s.task_id
+        WHERE t.id=$1::uuid AND t.user_id=$2::uuid")
+        .bind(&id).bind(&user).persistent(false).fetch_optional(&cfg.db).await?;
+    let (open, revision) = state.ok_or(MISSING)?;
+    if !open {
+        return Err(CLOSED);
+    }
+    if revision != input.revision {
+        return Err(CONFLICT);
+    }
+    limit(cfg, &cfg.digest(&format!("paper:{user}")), 12).await?;
+    // Do not hold database locks while uploading. Claim only the complete batch.
+    let mut photos = Vec::new();
+    let mut pdfs = Vec::new();
+    for (i, f) in input.files.iter().enumerate() {
+        if let Some(bytes) = f.pdf()? {
+            pdfs.push(((i + 1) as i32, bytes));
+        } else {
+            photos.push(f.clone());
+        }
+    }
+    let mut urls = generate::store_files(&photos, "hani-studi/evidence").await?;
+    for (n, _) in &pdfs {
+        urls.as_array_mut().ok_or(super::DOWN)?.insert(
+            (*n - 1) as usize,
+            json!(format!("/api/v1/tasks/{id}/paper/{n}.pdf")),
+        );
+    }
+    if student(&headers).await?.1 != user {
+        return Err(INVALID);
+    }
+    let mut tx = cfg.db.begin().await?;
+    let ready:Option<bool>=sqlx::query_scalar("SELECT t.status='IN_PROGRESS' AND s.status='DRAFT' AND s.revision=$3
+        FROM public.tasks t JOIN public.submissions s ON t.id=s.task_id WHERE t.id=$1::uuid AND t.user_id=$2::uuid FOR UPDATE OF t,s")
+        .bind(&id).bind(&user).bind(revision).persistent(false).fetch_optional(&mut *tx).await?;
+    if ready != Some(true) {
+        return Err(CONFLICT);
+    }
+    for (position, bytes) in pdfs {
+        sqlx::query("INSERT INTO hani_internal.answer_pdfs(task_id,position,content) VALUES($1::uuid,$2,$3)")
+        .bind(&id).bind(position).bind(bytes).persistent(false).execute(&mut *tx).await?;
+    }
+    let result = sqlx::query(
+        "WITH submitted AS (
+        UPDATE public.tasks SET status='PENDING_GRADING',submitted_at=clock_timestamp()
+        WHERE id=$1::uuid AND deadline_at>clock_timestamp() RETURNING id,submitted_at)
+        UPDATE public.submissions s SET evidence_urls=$2,answers=jsonb_build_object('paper',true),
+        status='PENDING_GRADING',submitted_at=t.submitted_at,revision=revision+1,updated_at=now()
+        FROM submitted t WHERE s.task_id=t.id",
+    )
+    .bind(id)
+    .bind(urls)
+    .persistent(false)
+    .execute(&mut *tx)
+    .await?;
+    if result.rows_affected() != 1 {
+        return Err(CLOSED);
+    }
+    tx.commit().await?;
+    Ok(Json(json!({"submitted":true,"count":input.files.len()})))
+}
+
+async fn download_pdf(
+    headers: HeaderMap,
+    Path((id, document)): Path<(String, String)>,
+) -> Result<impl axum::response::IntoResponse> {
+    let (cfg, user, admin) = actor(&headers).await?;
+    if !uuid(&id) {
+        return Err(MISSING);
+    }
+    let n = document
+        .strip_suffix(".pdf")
+        .and_then(|s| s.parse::<i32>().ok())
+        .ok_or(MISSING)?;
+    let bytes:Vec<u8>=sqlx::query_scalar("SELECT p.content FROM hani_internal.answer_pdfs p JOIN public.submissions s ON s.task_id=p.task_id
+        WHERE s.task_id=$1::uuid AND p.position=$2 AND (s.user_id=$3::uuid OR $4) AND s.submitted_at IS NOT NULL")
+        .bind(id).bind(n).bind(user).bind(admin).persistent(false).fetch_optional(&cfg.db).await?.ok_or(MISSING)?;
+    Ok((
+        [
+            ("content-type", "application/pdf"),
+            ("content-disposition", "attachment; filename=jawaban.pdf"),
+            ("x-content-type-options", "nosniff"),
+        ],
+        bytes,
+    ))
 }

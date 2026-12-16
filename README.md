@@ -6,9 +6,11 @@ Masuk dengan akun yang sudah dibuat. Akses dashboard memerlukan sesi aktif. Baca
 
 ## Latihan
 
-Buka /tasks/new setelah masuk sebagai pengguna. Siapkan GEMINI_MODEL, GEMINI_API_KEY dan ketiga variabel CLOUDINARY di server. Jalankan migrasi sebelum membuat tugas. Waktu 120 menit dimulai saat soal siap. Draf disimpan ke database. Foto bukti opsional bisa diunggah setelah pengumpulan. Setelah pengumpulan, pilih **Nilai sekarang** atau unggah foto. Tanpa tindakan, penilaian otomatis dimulai setelah tiga menit. Nilai dan pembahasan tersedia di Histori. Pengelola membuka Tugas untuk memeriksa hasil atau mengulangi penilaian yang gagal.
+Buka /tasks/new sebagai pengguna. Masukkan mata kuliah dan topik, lalu isi materi lewat teks, beberapa foto atau PDF. Kerjakan di kertas, beri nomor setiap jawaban dan tulis huruf untuk pilihan ganda. Periksa urutan foto atau PDF di Lembar jawaban dan kumpulkan sebelum waktu 120 menit berakhir. Pilihan berkas belum tersimpan sampai dikirim. Maksimal 8 berkas per pengiriman dengan total 3 MiB setelah kompresi foto.
 
-Jalankan migrasi kelima sebelum memperbarui backend. Proses Rust lokal memeriksa antrean setiap 20 detik, termasuk saat browser tertutup. Gunakan HANI_GRADING_WORKER=off untuk mematikannya. Di Vercel, halaman hasil juga memicu penilaian yang sudah waktunya. Untuk memproses antrean saat semua browser tertutup, aktifkan jadwal Supabase melalui `node --env-file=.env.vercel scripts/grading-scheduler.mjs --apply` setelah endpoint siap. Lihat [penilaian terjadwal](docs/API.md#penilaian-terjadwal-di-vercel).
+AI membaca semua lembar sebelum menilai. Histori menampilkan lampiran, transkripsi, skor dan pembahasan. Tanpa berkas saat tenggat, latihan baru memerlukan tinjauan tanpa nilai. Latihan lama tetap dapat dilihat. Jika melanjutkan draf ketik lama, salin jawabannya ke kertas sebelum mengirim.
+
+Jalankan migrasi kedelapan untuk PDF jawaban dan siapkan GEMINI_MODEL, GEMINI_API_KEY serta variabel CLOUDINARY. Worker lokal memeriksa antrean setiap 20 detik. Di Vercel aktifkan [penilaian terjadwal](docs/API.md#penilaian-terjadwal-di-vercel) agar penilaian tetap berjalan saat browser tertutup.
 
 ## Pesan
 

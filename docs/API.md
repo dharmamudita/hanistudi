@@ -25,7 +25,9 @@ Pengujian terisolasi: atur HANI_TEST_SCHEDULER=1 lalu jalankan `node --test test
 | POST | /api/v1/tasks/{id} | Kumpulkan jawaban |
 | GET | /api/v1/tasks/{id}/evaluation | Lihat jawaban dan hasil sebagai pemilik atau admin |
 | POST | /api/v1/tasks/{id}/evaluation | Mulai penilaian atau ulangi pemeriksaan sebagai admin |
-| POST | /api/v1/tasks/{id}/evidence | Lampirkan satu gambar setelah pengumpulan |
+| POST | /api/v1/tasks/{id}/paper | Kumpulkan semua lembar jawaban sebelum tenggat |
+| GET | /api/v1/tasks/{id}/paper/{n}.pdf | Unduh PDF jawaban sebagai pemilik atau pengelola |
+| POST | /api/v1/tasks/{id}/evidence | Lampiran tambahan khusus pengumpulan lama |
 | GET | /api/v1/chat | Badge, daftar pengguna atau riwayat percakapan |
 | POST | /api/v1/chat | Kirim pesan dengan request berupa UUID, text dan file opsional |
 | PATCH | /api/v1/chat | Perbarui waktu aktif atau tandai pesan dibaca |
@@ -40,13 +42,15 @@ POST menerima hingga 4.000 karakter dan gambar JPG, PNG atau WebP maksimal 3 MiB
 
 ## Latihan
 
-Hanya pengguna pemilik yang dapat membuka dan memperbarui latihan. Pembuatan menerima request (UUID unik per formulir), course, topic, description, difficulty (EASY, MEDIUM, HARD, MIXED), count (5, 10, 15, 20) dan file opsional. Gunakan kembali UUID yang sama saat mencoba ulang permintaan yang terputus. Materi teks tanpa lampiran memerlukan minimal 30 karakter. Lampiran memakai objek name, mime dan data (base64 tanpa awalan). Batas berkas 3 MiB. Materi mendukung PDF, PNG, JPEG dan WebP. Permintaan evidence menerima objek gambar langsung.
+Hanya pengguna pemilik yang dapat membuka dan memperbarui latihan. Pembuatan menerima request (UUID unik per formulir), course, topic, description, difficulty (EASY, MEDIUM, HARD, MIXED), count (5, 10, 15, 20) dan array files opsional (file tunggal lama masih diterima). Gunakan kembali UUID yang sama saat mencoba ulang permintaan yang terputus. Materi teks tanpa lampiran memerlukan minimal 30 karakter. Lampiran memakai objek name, mime dan data (base64 tanpa awalan). Maksimal 8 berkas, total 3 MiB. Materi mendukung PDF, PNG, JPEG dan WebP. Permintaan evidence menerima objek gambar langsung.
 
-PATCH dan POST pada tugas menerima revision dan answers berupa pemetaan UUID soal ke teks hingga 5.000 karakter. Pilihan ganda memakai teks opsi. Status 409 menandakan revisi berbeda atau unggahan sudah ditutup. Status 410 menandakan tugas sudah ditutup. Muat ulang untuk mendapatkan jawaban terakhir yang tersimpan. Setelah tenggat, server mengunci perubahan. Migrasi keempat mengaktifkan pengumpulan otomatis per menit jika pg_cron tersedia. API juga memeriksa tenggat saat membaca data. Filter min dan max menerima nilai bulat 0 sampai 100 pada daftar tugas dan histori.
+POST /paper menerima revision dan files dengan minimal satu berkas. Server memeriksa pemilik, waktu dan revisi sebelum mengunci kiriman lengkap. Foto tersimpan di Cloudinary, PDF jawaban di hani_internal.answer_pdfs melalui migrasi kedelapan. AI membaca seluruh lampiran sesuai urutan tanpa melihat kunci, lalu menilai transkripsi per nomor. Huruf pilihan ganda dicocokkan dengan opsi di server. Jika waktu habis tanpa berkas, pengumpulan kertas masuk NEEDS_REVIEW tanpa skor. Uji integrasi opsional memakai HANI_API_EXERCISE_ONLY=1, HANI_TEST_PAPER=1 dan HANI_TEST_GEMINI=1 dengan node --env-file=.env.vercel --test tests/dashboard.mjs. Uji ini menggunakan layanan eksternal dengan lembar contoh dan database lokal sementara.
+
+Khusus latihan lama, PATCH dan POST pada tugas menerima revision dan answers berupa pemetaan UUID soal ke teks hingga 5.000 karakter. Pilihan ganda memakai teks opsi. Status 409 menandakan revisi berbeda atau unggahan sudah ditutup. Status 410 menandakan tugas sudah ditutup. Muat ulang untuk mendapatkan jawaban terakhir yang tersimpan. Setelah tenggat, server mengunci perubahan. Migrasi keempat mengaktifkan pengumpulan otomatis per menit jika pg_cron tersedia. API juga memeriksa tenggat saat membaca data. Filter min dan max menerima nilai bulat 0 sampai 100 pada daftar tugas dan histori.
 
 ## Penilaian
 
-Migrasi kelima menambahkan grading_started_at. Backend mengambil satu tugas dengan pembaruan atomik, lalu memeriksa revisi sebelum menyimpan hasil. Jika proses terhenti, tugas dapat diambil lagi setelah tiga menit. Tugas dengan foto dapat dinilai segera. Foto diteruskan ke Gemini untuk transkripsi dan pemeriksaan. Foto kosong atau tidak terbaca menghasilkan NEEDS_REVIEW tanpa skor. Kegagalan layanan atau format menghasilkan GRADING_FAILED. Pengelola bisa mengulang kedua status tersebut.
+Migrasi kelima menambahkan grading_started_at. Backend mengambil satu tugas dengan pembaruan atomik, lalu memeriksa revisi sebelum menyimpan hasil. Jika proses terhenti, tugas dapat diambil lagi setelah tiga menit. Tugas dengan foto dapat dinilai segera. Foto dan PDF diteruskan ke Gemini untuk transkripsi dan pemeriksaan. Foto kosong atau tidak terbaca menghasilkan NEEDS_REVIEW tanpa skor. Kegagalan layanan atau format menghasilkan GRADING_FAILED. Pengelola bisa mengulang kedua status tersebut.
 
 Nilai akhir adalah rata-rata tertimbang dari persentase tiap soal, dibulatkan ke dua angka desimal. Pilihan ganda berbobot 1, uraian 2, hitungan dan analisis 3, studi kasus 4. Kunci pilihan ganda diperiksa oleh server. Pembahasan dan jawaban acuan tersedia sesudah penilaian selesai.
 

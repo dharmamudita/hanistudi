@@ -235,41 +235,57 @@ export async function testBrowser(
         await page.getByLabel("Topik atau subbab").fill("Uji");
         await page.getByRole("button", { name: "Buat latihan soal" }).click();
         await page.getByText(/Tulis minimal 30/).waitFor();
+        const photo = {
+          name: "satu.png",
+          mimeType: "image/png",
+          buffer: await page.screenshot(),
+        };
+        const second = { ...photo, name: "dua.png" };
+        await page
+          .getByLabel("Lampirkan materi")
+          .setInputFiles([photo, second]);
+        await page.getByText(/2 berkas dipilih/).waitFor();
+        await page.getByLabel("Naikkan lampiran 2").click();
+        await page.getByText("1. dua.png").waitFor();
         await responsive("create");
         await page.goto("/tasks");
         await page
           .getByRole("link", { name: "Lanjutkan", exact: true })
           .first()
           .click();
-        const answer = page.getByLabel("Jawabanmu");
-        await answer.fill("Tersimpan di server");
-        await page.getByText("Tersimpan", { exact: true }).waitFor();
-        await page.reload();
-        await answer.waitFor();
-        assert.equal(await answer.inputValue(), "Tersimpan di server");
+        await page.getByText("Pertanyaan uji 5").waitFor();
+        assert.equal(
+          await page.locator("textarea,input[type=radio]").count(),
+          0,
+        );
+        const submit = page.getByRole("button", { name: "Kumpulkan jawaban" });
+        assert.ok(await submit.isDisabled());
+        const picker = page.getByLabel("Lampirkan jawaban");
+        await picker.setInputFiles([photo, second]);
+        await page.getByText(/2 berkas dipilih/).waitFor();
+        await page.getByLabel("Hapus lampiran 2").click();
+        await page.getByLabel("Hapus lampiran 1").click();
+        const pdf = {
+          name: "lembar.pdf",
+          mimeType: "application/pdf",
+          buffer: await page.pdf(),
+        };
+        await picker.setInputFiles([pdf, { ...pdf, name: "lanjutan.pdf" }]);
         await responsive("workspace");
-        await page.getByRole("button", { name: "Berikutnya" }).click();
-        await page.getByLabel("Dua").check();
-        await page.getByRole("button", { name: "Kumpulkan jawaban" }).click();
-        await page.getByText(/3 soal belum dijawab/).waitFor();
+        await submit.click();
+        await page.getByText("Kirim 2 berkas jawaban?").waitFor();
         await page.getByRole("button", { name: "Ya, kumpulkan" }).click();
         await page.getByText("Jawaban berhasil dikumpulkan.").waitFor();
-        await page.reload();
-        await answer.waitFor();
-        assert.equal(await answer.isEditable(), false);
-        await page.getByLabel("Galeri").setInputFiles({
-          name: "uji.png",
-          mimeType: "image/png",
-          buffer: await page.screenshot(),
-        });
-        await page.getByRole("button", { name: "Hapus foto" }).click();
-        await page.getByText("Galeri").waitFor();
         submittedId = new URL(page.url()).pathname.split("/")[2];
         await page
           .getByRole("link", { name: "Lihat detail penilaian" })
           .click();
         await page.getByText("Rincian jawaban").waitFor();
-        await page.getByRole("button", { name: "Nilai sekarang" }).click();
+        await page.getByText("Lembar jawaban (2 berkas)").click();
+        assert.equal(
+          await page.getByRole("link", { name: /Buka PDF/ }).count(),
+          2,
+        );
         await page.getByText("Penilaian gagal", { exact: true }).waitFor();
         assert.equal(await page.getByText("Ulangi penilaian").count(), 0);
         await responsive("evaluation-failure");

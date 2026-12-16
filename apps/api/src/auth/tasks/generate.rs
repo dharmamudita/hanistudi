@@ -17,7 +17,7 @@ pub(super) fn setting(name: &str) -> Result<String> {
         .ok_or(DOWN)
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Attachment {
     name: String,
@@ -25,6 +25,16 @@ pub(crate) struct Attachment {
     data: String,
 }
 impl Attachment {
+    pub(super) fn pdf(&self) -> Result<Option<Vec<u8>>> {
+        if self.mime == "application/pdf" {
+            Ok(Some(STANDARD.decode(&self.data).map_err(|_| BAD_FILE)?))
+        } else {
+            Ok(None)
+        }
+    }
+    pub(super) fn inline(&self) -> Value {
+        json!({"inlineData":{"mimeType":self.mime,"data":self.data}})
+    }
     pub fn validate(&self) -> Result<()> {
         let bytes = STANDARD.decode(&self.data).map_err(|_| BAD_FILE)?;
         if bytes.len() > 3 * 1024 * 1024 {
@@ -104,6 +114,42 @@ impl Attachment {
     }
 }
 
+pub(super) fn validate_files(files: &[Attachment]) -> Result<()> {
+    if files.len() > 8 || files.iter().map(|f| f.data.len()).sum::<usize>() > 4_194_304 {
+        return Err(Failure(StatusCode::PAYLOAD_TOO_LARGE));
+    }
+    for f in files {
+        f.validate()?;
+    }
+    Ok(())
+}
+
+pub(super) async fn store_files(files: &[Attachment], folder: &'static str) -> Result<Value> {
+    if files.is_empty() {
+        return Ok(json!([]));
+    }
+    let client = Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|_| DOWN)?;
+    let mut urls = Vec::new();
+    for batch in files.chunks(3) {
+        let mut uploads = tokio::task::JoinSet::new();
+        for (idx, file) in batch.iter().enumerate() {
+            let file = file.clone();
+            let client = client.clone();
+            uploads.spawn(async move { (idx, file.store(&client, folder).await) });
+        }
+        let mut ordered = vec![Value::Null; batch.len()];
+        while let Some(result) = uploads.join_next().await {
+            let (idx, asset) = result.map_err(|_| DOWN)?;
+            ordered[idx] = asset?[0].clone();
+        }
+        urls.extend(ordered);
+    }
+    Ok(Value::Array(urls))
+}
+
 #[derive(Deserialize)]
 pub(super) struct Question {
     pub text: String,
@@ -175,9 +221,7 @@ pub(super) async fn generate(
     let mut parts = vec![
         json!({"text":json!({"mata_kuliah":input.course,"materi":input.topic,"penjelasan":input.description,"kesulitan":input.difficulty,"jumlah_soal":input.count}).to_string()}),
     ];
-    if let Some(file) = &input.file {
-        parts.push(json!({"inlineData":{"mimeType":file.mime,"data":file.data}}));
-    }
+    parts.extend(input.files.iter().map(Attachment::inline));
     let prompt = format!(
         "{}\nPreferensi pengajar untuk gaya soal (tetap ikuti skema dan jumlah yang diminta): {}",
         include_str!("prompt.txt"),
@@ -188,10 +232,7 @@ pub(super) async fn generate(
         serde_json::from_str(&text).map_err(|_| BAD_OUTPUT)?,
         input.count,
     )?;
-    let urls = match &input.file {
-        Some(file) => file.store(&client, "hani-studi/materials").await?,
-        None => json!([]),
-    };
+    let urls = store_files(&input.files, "hani-studi/materials").await?;
     Ok((questions, urls))
 }
 

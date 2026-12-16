@@ -4,11 +4,9 @@ import Link from "next/link";
 import {
   ArrowLeft,
   Clock3,
-  FileUp,
   Sparkles,
   LoaderCircle,
   BookOpenText,
-  X,
 } from "lucide-react";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -23,14 +21,7 @@ const errors: Record<number, string> = {
   502: "Soal belum sesuai dengan format latihan. Coba lagi atau kurangi jumlah soal.",
   503: "Layanan pembuat soal belum tersedia. Coba lagi sebentar lagi.",
 };
-async function encode(file: File) {
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result).split(",")[1]);
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
-}
+import { Attachments, encodeFiles, sizeError } from "./attachments";
 export function CreateTask({
   preferences,
   config,
@@ -39,10 +30,10 @@ export function CreateTask({
   config: { max: number; courses: string[]; enabled: boolean };
 }) {
   const [busy, setBusy] = useState(false);
-  const [file, setFile] = useState<File>();
+  const [files, setFiles] = useState<File[]>([]);
   const [error, setError] = useState("");
   const request = useRef("");
-  const input = useRef<HTMLInputElement>(null);
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
@@ -50,17 +41,8 @@ export function CreateTask({
     const field = (name: string) => String(data.get(name) ?? "").trim();
     if (!field("topic") || !field("course"))
       return setError("Isi mata kuliah dan topik latihan.");
-    if (!file && field("description").length < 30)
+    if (!files.length && field("description").length < 30)
       return setError("Tulis minimal 30 karakter atau lampirkan materi.");
-    if (file && file.size > 3145728) return setError(errors[413]);
-    if (
-      file &&
-      (!file.size ||
-        !["application/pdf", "image/jpeg", "image/png", "image/webp"].includes(
-          file.type,
-        ))
-    )
-      return setError(errors[415]);
     setBusy(true);
     setError("");
     try {
@@ -75,11 +57,9 @@ export function CreateTask({
           description: field("description"),
           difficulty: field("difficulty"),
           count: Number(field("count")),
-          file: file
-            ? { name: file.name, mime: file.type, data: await encode(file) }
-            : null,
+          files: await encodeFiles(files),
         }),
-        signal: AbortSignal.timeout(135000),
+        signal: AbortSignal.timeout(210000),
       });
       if (!response.ok) {
         setError(
@@ -90,9 +70,11 @@ export function CreateTask({
       }
       const { id } = await response.json();
       location.replace("/tasks/" + id + "/work");
-    } catch {
+    } catch (err) {
       setError(
-        "Koneksi terputus. Periksa daftar tugas atau coba lagi dengan materi yang sama.",
+        err instanceof RangeError
+          ? sizeError
+          : "Koneksi terputus. Periksa daftar tugas atau coba lagi dengan materi yang sama.",
       );
       setBusy(false);
     }
@@ -112,7 +94,8 @@ export function CreateTask({
         Buat latihan
       </h1>
       <p className="text-sm text-muted mb-7">
-        Gunakan catatan kuliahmu untuk menyusun soal bersama Gemini.
+        Tambahkan materi untuk membuat soal. Kerjakan di kertas, lalu kirim foto
+        atau PDF jawabanmu untuk dinilai.
       </p>
       {!config.enabled && (
         <p role="status">Pembuatan latihan sedang dijeda oleh pengelola.</p>
@@ -170,40 +153,15 @@ export function CreateTask({
           <p className="text-xs text-muted">
             Minimal 30 karakter jika tidak menyertakan lampiran.
           </p>
-          <div className="flex gap-3 items-center border border-dashed rounded-xl border-pink-200 bg-pale p-4">
-            <label className="relative flex items-center gap-3 flex-1 min-w-0 cursor-pointer focus-within:ring-2 ring-primary rounded-lg">
-              <FileUp className="text-accent shrink-0" size={22} />
-              <span className="text-sm font-semibold wrap-anywhere">
-                {file?.name ?? "Lampirkan materi"}
-                <span className="block text-xs text-muted font-normal mt-1">
-                  JPG, PNG, WebP, atau PDF · maksimal 3 MB
-                </span>
-              </span>
-              <input
-                ref={input}
-                aria-label="Lampirkan materi"
-                type="file"
-                accept=".jpg,.jpeg,.png,.webp,.pdf"
-                className="sr-only"
-                onChange={(e) => setFile(e.target.files?.[0])}
-              />
-            </label>
-            {file && (
-              <button
-                type="button"
-                aria-label="Hapus lampiran"
-                className="p-2"
-                onClick={() => {
-                  setFile(undefined);
-                  if (input.current) input.current.value = "";
-                  request.current = "";
-                  setError("");
-                }}
-              >
-                <X size={18} />
-              </button>
-            )}
-          </div>
+          <Attachments
+            label="Lampirkan materi"
+            files={files}
+            onChange={(next) => {
+              setFiles(next);
+              request.current = "";
+              setError("");
+            }}
+          />
         </fieldset>
         <fieldset disabled={busy} className={card + " min-w-0"}>
           <h2 className="font-bold flex items-center gap-2">
