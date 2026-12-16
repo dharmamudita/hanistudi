@@ -19,7 +19,7 @@ type Badge = {
   unread: number;
   live: null | { url: string; key: string; topic: string };
 };
-export function useChatSync(open: boolean) {
+export function useChatSync(open: boolean, enabled = true) {
   const [count, setCount] = useState(0);
   useEffect(() => {
     let socket: RealtimeClient | undefined;
@@ -34,7 +34,7 @@ export function useChatSync(open: boolean) {
       signal = window.setTimeout(refreshChat, 120);
     }
     async function sync() {
-      if (document.hidden || disposed) return;
+      if (!enabled || document.hidden || disposed) return;
       if (pending) {
         again = true;
         return;
@@ -85,7 +85,7 @@ export function useChatSync(open: boolean) {
     const beat = setInterval(heartbeat, 30000);
     let next = 0;
     function tick() {
-      if (disposed) return;
+      if (!enabled || disposed) return;
       refreshChat();
       next = window.setTimeout(tick, connected ? 20000 : open ? 3000 : 6500);
     }
@@ -106,7 +106,7 @@ export function useChatSync(open: boolean) {
         void client.removeAllChannels().finally(() => client.disconnect());
       }
     };
-  }, [open]);
+  }, [open, enabled]);
   return count;
 }
 export function Unread({ count }: { count: number }) {

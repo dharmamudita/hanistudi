@@ -1,14 +1,16 @@
 "use client";
 import { useChatSync, Unread } from "./chat-sync";
 import { MessageCircle } from "lucide-react";
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { MotionConfig, motion } from "motion/react";
 import { adminPages, userPages } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 export function Navigation({ admin }: { admin: boolean }) {
   const path = usePathname();
-  const count = useChatSync(path.endsWith("/chat"));
+  const chatOpen = path.endsWith("/chat");
+  const dashboard = path === (admin ? "/admin/dashboard" : "/dashboard");
+  const count = useChatSync(chatOpen, chatOpen || dashboard);
   return (
     <MotionConfig reducedMotion="user">
       <nav
@@ -55,11 +57,12 @@ export function Navigation({ admin }: { admin: boolean }) {
                   <Icon size={20} />
                 </span>
                 <span className="relative">{title}</span>
+                <NavigationProgress />
               </Link>
             );
           })}
       </nav>
-      {path === (admin ? "/admin/dashboard" : "/dashboard") && (
+      {dashboard && (
         <Link
           aria-label="Buka percakapan"
           className="fixed z-10 right-5 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] md:bottom-7 md:right-8 size-14 rounded-full bg-primary hover:bg-[#ff94c8] shadow-lg shadow-pink-200/50 grid place-items-center"
@@ -70,5 +73,18 @@ export function Navigation({ admin }: { admin: boolean }) {
         </Link>
       )}
     </MotionConfig>
+  );
+}
+
+function NavigationProgress() {
+  const { pending } = useLinkStatus();
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-primary motion-safe:animate-pulse transition-opacity",
+        pending ? "opacity-100" : "opacity-0",
+      )}
+    />
   );
 }

@@ -56,6 +56,8 @@ Folder awal kosong. npm workspaces mengelola aplikasi web. Cargo workspace menge
 
 ## Verifikasi
 
+Catatan pengukuran, region server, dan optimasi navigasi tersedia di [performa navigasi](docs/PERFORMANCE.md).
+
 Pastikan port 4098 dan 4099 tersedia untuk uji HTTP. Playwright menggunakan Google Chrome dan port 3210. Alternatifnya jalankan `npx playwright install chromium` lalu atur BROWSER_CHANNEL menjadi chromium.
 
 ```sh

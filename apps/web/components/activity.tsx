@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Form from "next/form";
 import { ChevronLeft, ChevronRight, NotebookPen, Search } from "lucide-react";
 import type { Account } from "@/lib/session";
 import { options, periods, statuses } from "@/lib/filters";
@@ -31,9 +32,8 @@ export function Filters(props: ListProps) {
             : "Pengguna tidak ditemukan"}
         </p>
       )}
-      <form
+      <Form
         action={route(props)}
-        method="get"
         key={query.toString()}
         className="grid gap-3 sm:grid-cols-2 lg:flex lg:flex-wrap"
       >
@@ -119,7 +119,7 @@ export function Filters(props: ListProps) {
         <Button type="submit" className="h-11">
           Terapkan
         </Button>
-      </form>
+      </Form>
       <div className="flex justify-between items-center text-sm text-muted mt-4">
         <span>
           {account.matches} {users ? "pengguna" : "tugas"}

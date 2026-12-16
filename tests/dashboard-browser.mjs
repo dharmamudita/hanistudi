@@ -115,6 +115,17 @@ export async function testBrowser(
         .getByText(admin ? "Halaman 2 dari 6" : "Halaman 2 dari 2")
         .waitFor();
       await responsive(admin ? "directory" : "history");
+      // Applying filters must preserve the document (client navigation), and
+      // pages without a chat badge must not start badge polling.
+      const badgeRequests = [];
+      const onRequest = (request) => {
+        if (request.url().includes("/api/v1/chat?view=badge"))
+          badgeRequests.push(request.url());
+      };
+      page.on("request", onRequest);
+      await page.evaluate(() => {
+        window.__haniFilterDocument = true;
+      });
       await page.getByLabel("Pencarian").fill(admin ? "5001" : "Topik 33");
       await page.getByRole("button", { name: "Terapkan" }).click();
       await page
@@ -122,6 +133,13 @@ export async function testBrowser(
           exact: true,
         })
         .waitFor();
+      assert.equal(
+        await page.evaluate(() => window.__haniFilterDocument),
+        true,
+        "filter must not reload the document",
+      );
+      assert.equal(badgeRequests.length, 0, "hidden chat badge must not fetch");
+      page.off("request", onRequest);
       if (admin) {
         await page
           .getByRole("link", { name: "Tugas Test 1", exact: true })
@@ -136,9 +154,7 @@ export async function testBrowser(
       assert.equal(await page.locator("a[href$='/chat']").count(), 0);
       if (!admin) {
         await page.getByLabel("Target tugas per 7 hari").fill("6");
-        await page
-          .locator('select[name="count"]')
-          .selectOption("10");
+        await page.locator('select[name="count"]').selectOption("10");
         await page.getByRole("button", { name: "Simpan preferensi" }).click();
         await page.getByText("Perubahan tersimpan.").waitFor();
         await page.reload();
